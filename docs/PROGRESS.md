@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 2 Complete — Ready for Phase 3 (Controlled Tooling & Agent Orchestration Engine)**
+**Phase 2 Complete + Pre-Phase-3 Hardening Complete — Ready for Phase 3 Slice 3.1**
 
 - Last updated: `2026-12-26`
-- Branch: `phase-2/indexing-pipeline-and-worker` (base commit: `80da726 feat(indexing): add Tree-sitter Python AST chunker and symbol extractor`; Slices 2.3 and 2.4 currently uncommitted)
+- Branch: `phase-3/tool-contracts-and-registry` (base commit: `fc6db93 feat(indexing): add Gemini/hash embedding providers, idempotent indexer, and worker handler`; uncommitted Pre-Phase-3 hardening fixes)
 
 ---
 
@@ -102,6 +102,16 @@
 - [x] Added offline unit tests (`apps/api/tests/test_retrieval_rrf.py`) and live Postgres 16 + `pgvector` integration tests (`apps/api/tests/test_retrieval_integration.py`) covering 3-mode retrieval, exact RRF math, underscore-literal `path_prefix`, raw punctuation queries, 2-commit isolation across all 3 modes + symbols + `SnapshotCommitMismatchError`, hybrid degradation vs vector error, and `get_symbol`/`get_references` lookups
 - [x] **Phase 2 Exit Gates Verified:** Idempotent re-indexing verified with spy provider; deterministic `commit_sha` isolation verified across `vector`/`lexical`/`hybrid`, `get_symbol`, and `get_references`; fixture repo validated AST chunk boundaries, symbol/reference lookups, and RRF ranking against live PostgreSQL 16 + `pgvector`
 
+### Part 11 — Pre-Phase-3 Hardening Fixes
+- [x] `retrieval.py`: Moved embedding HTTP call (`_embed_query` / missing-provider check) strictly BEFORE `_verify_snapshot_commit` so no DB transaction/connection is held across outbound HTTP I/O
+- [x] `indexer.py`: Locked `RepoSnapshot` (`FOR UPDATE`, `populate_existing=True`) at start of Phase 4 before any `DELETE`/`INSERT` (returning `reused_existing=True` if already `READY` and not `force_reindex`), and guarded `_mark_snapshot_failed` with `WHERE status != 'READY'`
+- [x] `apps/workers/indexer_worker.py`: Set `claim_idle_ms=180_000` on `INDEXER_SPEC` (exceeding 120s checkout timeout)
+- [x] `worker_handler.py`: On reaching `max_deliveries` for a known `run_id`, transition `QUEUED`/`INDEXING -> FAILED` (`reason="indexing_dead_lettered"`, `error_message=error_text[:2000]`) in a short DB tx before `send_to_dlq` (logging & continuing on DB failure so DLQ still completes)
+- [x] `snapshot_store.py`: Replaced `dict(os.environ)` in `_build_git_env()` with an explicit safe allowlist plus `GIT_TERMINAL_PROMPT="0"`, `GIT_ASKPASS=""`, `GIT_CONFIG_NOSYSTEM="1"`, and `GIT_CONFIG_GLOBAL=os.devnull`
+- [x] `github/router.py`: Normalized `github_webhook_secret` via `.strip()` and failed closed with `503` when unset or blank in `("production", "staging")`
+- [x] `apps/workers/Dockerfile`: Installed `git` and `ca-certificates` (`--no-install-recommends`, apt lists cleaned, LF preserved)
+- [x] Added offline unit tests (`test_snapshot_store.py`, `test_github_webhook_unit.py`, `test_retrieval_rrf.py`) and live Postgres/Redis integration tests (`test_indexing_pipeline_integration.py` covering concurrent `index_snapshot`, `_mark_snapshot_failed` guard on `READY`, and DLQ transitioning `INDEXING -> FAILED` with `XPENDING == 0`)
+
 ---
 
 ## Files Created / Modified
@@ -134,6 +144,8 @@
   - Phase 2.4:
     - Modified: `src/repomedic/modules/indexing/__init__.py`
     - Created: `src/repomedic/modules/indexing/retrieval.py`, `tests/test_retrieval_rrf.py`, `tests/test_retrieval_integration.py`
+  - Pre-Phase-3 Hardening:
+    - Modified: `src/repomedic/modules/indexing/retrieval.py`, `src/repomedic/modules/indexing/indexer.py`, `src/repomedic/modules/indexing/worker_handler.py`, `src/repomedic/modules/indexing/snapshot_store.py`, `src/repomedic/modules/github/router.py`, `apps/workers/indexer_worker.py`, `apps/workers/Dockerfile`, `tests/test_snapshot_store.py`, `tests/test_github_webhook_unit.py`, `tests/test_retrieval_rrf.py`, `tests/test_indexing_pipeline_integration.py`
 - **Workers (`apps/workers/`):** `Dockerfile`, `indexer_worker.py`, `agent_worker.py`
 - **Frontend (`apps/web/`):** Next.js 16 scaffold (`package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`)
 - **Infra (`infra/`):** `postgres/init.sql`, `sandbox/Dockerfile.python-base`
@@ -141,6 +153,20 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Pre-Phase-3 Hardening (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `.\.venv\Scripts\alembic.exe check` | `0` | `No new upgrade operations detected.` |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 59 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\pytest.exe -v -m "not integration"` | `0` | `202 passed, 47 deselected in 3.58s` |
+| `.\.venv\Scripts\pytest.exe -v` | `0` | `249 passed in 15.78s` |
+| `docker compose config --quiet` | `0` | Valid |
+| `docker compose --profile workers config --quiet` | `0` | Valid |
+
+- Live cleanup check verified `0` stray DB rows across all 13 public tables, `0` stray Redis keys (`KEYS *` empty), and LF line endings on all 7 modified source/Dockerfile files.
 
 ### Phase 2.4 Backend (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |
@@ -290,14 +316,13 @@
 13. **Phase 2.4 Retrieval & Git state notes:**
     - Slices 2.3 and 2.4 are both currently uncommitted on branch `phase-2/indexing-pipeline-and-worker` (base `80da726`); commit Slices 2.3 and 2.4 before starting Phase 3.
     - All lexical search uses `plainto_tsquery('english', query)` (never raw `to_tsquery`), and all `LIKE` patterns (`path_prefix` and symbol suffix matching) escape `\`, `%`, and `_` with `ESCAPE '\'`.
+14. **Phase 5/6 Compose Backlog:** Wire a dedicated `OutboxRelay` runner and a shared snapshot cache volume between `indexer-worker` and `agent-worker` in `docker-compose.yml` during Phase 5/6 deployment wiring.
 
 ---
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 3 — Controlled Tooling & Agent Orchestration Engine** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), and [`adr/0002-model-providers-and-embedding-strategy.md`](adr/0002-model-providers-and-embedding-strategy.md)):
+Begin **Phase 3 — Slice 3.1: Controlled Tool Contracts & Registry** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), and [`adr/0002-model-providers-and-embedding-strategy.md`](adr/0002-model-providers-and-embedding-strategy.md)):
 
-1. Commit Slices 2.3 and 2.4 on `phase-2/indexing-pipeline-and-worker` (or merge Phase 2 to `main` first).
-2. Implement the typed Pydantic v2 tool registry for the 8 controlled tools (`search_code`, `get_file`, `get_symbol`, `get_references`, `apply_patch`, `inspect_diff`, `run_tests`, `run_command`) with `<untrusted_data>` framing and a mocked sandbox adapter prior to Phase 4.
-3. Implement the typed `LLMProvider` abstraction (Gemini primary → Grok xAI fallback per ADR-0002) with token & USD cost accounting per call.
-4. Implement the bounded agent orchestrator with `max_steps = 15`, hard token/USD budget, wall-clock timeout, duplicate tool-call loop detector, structured Root-Cause Confidence Gate, and full `run_steps` / `run_events` persistence.
+1. Implement strict Pydantic v2 input/output schemas and registry for the 8 controlled tools (`search_code`, `get_file`, `get_symbol`, `get_references`, `apply_patch`, `inspect_diff`, `run_tests`, `run_command`) with `<untrusted_data>` framing and a mocked sandbox adapter prior to Phase 4.
+2. Follow with Slice 3.2 (`LLMProvider` abstraction: Gemini primary → Grok xAI fallback with token & USD cost accounting) and Slice 3.3 (bounded agent orchestrator with `max_steps = 15`, token/USD budget, timeout, duplicate tool-call loop detector, Confidence Gate, and `run_steps` / `run_events` persistence).

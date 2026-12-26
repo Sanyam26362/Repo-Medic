@@ -377,8 +377,7 @@ async def search_code(
     if path_prefix is not None:
         like_prefix = escape_like(normalize_path_prefix(path_prefix))
 
-    await _verify_snapshot_commit(session, snapshot_id=snapshot_id, commit_sha=normalized_sha)
-
+    # Perform outbound embedding HTTP I/O strictly BEFORE opening any DB transaction.
     candidate_limit = max(top_k * _CANDIDATE_MULTIPLIER, _MIN_CANDIDATE_POOL)
     effective_mode = mode
     degraded_to_lexical = False
@@ -410,6 +409,8 @@ async def search_code(
                     commit_sha=normalized_sha,
                     reason=f"{type(exc).__name__}: {exc}",
                 )
+
+    await _verify_snapshot_commit(session, snapshot_id=snapshot_id, commit_sha=normalized_sha)
 
     vector_ids: list[uuid.UUID] = []
     lexical_ids: list[uuid.UUID] = []

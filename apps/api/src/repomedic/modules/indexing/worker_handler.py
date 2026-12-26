@@ -69,6 +69,7 @@ async def handle_indexing_message(
     timeout_seconds: float = 120.0,
 ) -> bool:
     """Handle one `repomedic.indexing` stream message with idempotency and post-commit XACK."""
+    run_uuid: uuid.UUID | None = None
     run_id_log: str | None = None
     outbox_id_log: int | None = None
     topic_log: str | None = None
@@ -78,6 +79,7 @@ async def handle_indexing_message(
         outbox_id_log = message.outbox_id
         topic_log = message.topic
         run_id = _extract_run_id(message)
+        run_uuid = run_id
         run_id_log = str(run_id)
 
         payload_repo_id = _resolve_optional_uuid(
@@ -249,6 +251,35 @@ async def handle_indexing_message(
             message_id=raw_message.message_id,
         )
         if deliveries >= spec.max_deliveries:
+            if run_uuid is not None:
+                try:
+                    async with session_factory() as fail_session:
+                        run_row = await fail_session.scalar(
+                            select(Run)
+                            .where(Run.id == run_uuid)
+                            .with_for_update()
+                            .execution_options(populate_existing=True)
+                        )
+                        if run_row is not None and RunState(run_row.state) in (
+                            RunState.QUEUED,
+                            RunState.INDEXING,
+                        ):
+                            await transition_run_state(
+                                fail_session,
+                                run_id=run_row.id,
+                                to_state=RunState.FAILED,
+                                reason="indexing_dead_lettered",
+                                error_message=error_text[:2000],
+                            )
+                            await fail_session.commit()
+                except Exception as db_exc:  # noqa: BLE001 - DLQ must still complete
+                    logger.warning(
+                        "worker.dead_letter_state_update_failed",
+                        worker=spec.worker_name,
+                        consumer=consumer,
+                        run_id=run_id_log,
+                        error=f"{type(db_exc).__name__}: {db_exc}",
+                    )
             dlq_id = await send_to_dlq(
                 redis_client,
                 stream=raw_message.stream,

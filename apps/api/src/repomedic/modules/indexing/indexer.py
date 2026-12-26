@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -49,11 +49,15 @@ async def _mark_snapshot_failed(
 ) -> None:
     try:
         async with session_factory() as session:
-            snapshot = await session.get(RepoSnapshot, snapshot_id)
-            if snapshot is not None:
-                snapshot.status = SnapshotStatus.FAILED.value
-                snapshot.updated_at = datetime.now(UTC)
-                await session.commit()
+            await session.execute(
+                update(RepoSnapshot)
+                .where(
+                    RepoSnapshot.id == snapshot_id,
+                    RepoSnapshot.status != SnapshotStatus.READY.value,
+                )
+                .values(status=SnapshotStatus.FAILED.value, updated_at=datetime.now(UTC))
+            )
+            await session.commit()
     except Exception as exc:  # noqa: BLE001 - preserve original indexing exception
         logger.warning(
             "indexing.mark_failed_error",
@@ -182,9 +186,56 @@ async def index_snapshot(
                         f"expected {EMBEDDING_DIMENSIONS}, got {len(vec)}"
                     )
 
-        # Phase 4: short atomic DB transaction replacing rows and marking READY.
+        # Phase 4: short atomic DB transaction locking snapshot BEFORE replacing rows.
         now_utc = datetime.now(UTC)
         async with session_factory() as session:
+            locked_snapshot = await session.scalar(
+                select(RepoSnapshot)
+                .where(RepoSnapshot.id == snapshot_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+            if locked_snapshot is None:
+                raise RuntimeError(f"Snapshot {snapshot_id} disappeared during indexing commit")
+
+            if locked_snapshot.status == SnapshotStatus.READY.value and not force_reindex:
+                existing_chunks = int(
+                    (
+                        await session.execute(
+                            select(func.count(CodeChunk.id)).where(
+                                CodeChunk.snapshot_id == snapshot_id
+                            )
+                        )
+                    ).scalar_one()
+                )
+                existing_symbols = int(
+                    (
+                        await session.execute(
+                            select(func.count(CodeSymbol.id)).where(
+                                CodeSymbol.snapshot_id == snapshot_id
+                            )
+                        )
+                    ).scalar_one()
+                )
+                existing_model = await session.scalar(
+                    select(CodeChunk.embedding_model)
+                    .where(CodeChunk.snapshot_id == snapshot_id)
+                    .limit(1)
+                )
+                await session.commit()
+                return IndexSnapshotResult(
+                    snapshot_id=snapshot_id,
+                    repository_id=repository_id,
+                    commit_sha=normalized_sha,
+                    status=SnapshotStatus.READY,
+                    chunks_count=existing_chunks,
+                    symbols_count=existing_symbols,
+                    files_parsed=0,
+                    files_skipped=0,
+                    reused_existing=True,
+                    embedding_model=existing_model or embedding_provider.model_name,
+                )
+
             await session.execute(delete(CodeChunk).where(CodeChunk.snapshot_id == snapshot_id))
             await session.execute(delete(CodeSymbol).where(CodeSymbol.snapshot_id == snapshot_id))
 
@@ -229,9 +280,6 @@ async def index_snapshot(
             if symbol_rows:
                 session.add_all(symbol_rows)
 
-            locked_snapshot = await session.get(RepoSnapshot, snapshot_id, with_for_update=True)
-            if locked_snapshot is None:
-                raise RuntimeError(f"Snapshot {snapshot_id} disappeared during indexing commit")
             locked_snapshot.status = SnapshotStatus.READY.value
             locked_snapshot.indexed_at = now_utc
             locked_snapshot.updated_at = now_utc

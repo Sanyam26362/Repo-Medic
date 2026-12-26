@@ -104,11 +104,38 @@ def _is_local_source(source_url_or_path: str) -> bool:
         return False
 
 
+_ALLOWED_GIT_ENV_KEYS: tuple[str, ...] = (
+    "PATH",
+    "HOME",
+    "USERPROFILE",
+    "SYSTEMROOT",
+    "WINDIR",
+    "TEMP",
+    "TMP",
+    "TMPDIR",
+    "PATHEXT",
+    "COMSPEC",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "LANG",
+    "LC_ALL",
+)
+
+
 def _build_git_env() -> dict[str, str]:
-    """Build a minimal non-interactive environment for git subprocess calls."""
-    env = dict(os.environ)
+    """Build a minimal allowlisted non-interactive environment for git subprocess calls."""
+    env: dict[str, str] = {}
+    for key in _ALLOWED_GIT_ENV_KEYS:
+        value = os.environ.get(key)
+        if value is not None:
+            env[key] = value
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["GIT_ASKPASS"] = ""
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    env["GIT_CONFIG_GLOBAL"] = os.devnull
     return env
 
 

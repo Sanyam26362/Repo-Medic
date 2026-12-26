@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import subprocess
 import uuid
 from collections.abc import AsyncIterator, Sequence
@@ -35,6 +36,7 @@ from repomedic.modules.indexing import (
     handle_indexing_message,
     index_snapshot,
 )
+from repomedic.modules.indexing.indexer import _mark_snapshot_failed
 from repomedic.modules.issues.models import Issue
 from repomedic.modules.repos.models import Repository, RepoSnapshot, SnapshotStatus
 from repomedic.modules.runs import (
@@ -503,6 +505,212 @@ async def test_indexer_worker_end_to_end_transitions_and_enqueues_runs_outbox(
         assert ok_redelivery is True
     finally:
         await redis_client.delete(stream, dlq_stream_name(stream))
+        await _cleanup(
+            session_factory,
+            repo_ids=[repo_id],
+            outbox_ids=outbox_ids,
+            run_ids=[run_id] if run_id is not None else None,
+        )
+
+
+async def test_concurrent_index_snapshot_and_mark_failed_guard(
+    db_engine: AsyncEngine,
+    tmp_path: Path,
+) -> None:
+    session_factory = async_sessionmaker(
+        bind=db_engine,
+        class_=AsyncSession,
+        expire_on_commit=False,
+    )
+    repo_dir = tmp_path / "fixture_repo"
+    cache_root = tmp_path / "cache"
+    commit_1, _commit_2 = _create_fixture_repo(repo_dir)
+    repo_id = await _seed_repo(session_factory)
+    provider = HashEmbeddingProvider()
+
+    try:
+        res_a, res_b = await asyncio.gather(
+            index_snapshot(
+                session_factory=session_factory,
+                repository_id=repo_id,
+                commit_sha=commit_1,
+                source_url_or_path=str(repo_dir),
+                cache_root=cache_root,
+                embedding_provider=provider,
+            ),
+            index_snapshot(
+                session_factory=session_factory,
+                repository_id=repo_id,
+                commit_sha=commit_1,
+                source_url_or_path=str(repo_dir),
+                cache_root=cache_root,
+                embedding_provider=provider,
+            ),
+        )
+        assert res_a.snapshot_id == res_b.snapshot_id
+        assert res_a.status == SnapshotStatus.READY
+        assert res_b.status == SnapshotStatus.READY
+        assert res_a.chunks_count == res_b.chunks_count
+        assert res_a.symbols_count == res_b.symbols_count
+        assert res_a.chunks_count >= 2
+
+        # Calling _mark_snapshot_failed on a READY snapshot must never clobber it.
+        await _mark_snapshot_failed(session_factory, res_a.snapshot_id)
+
+        async with session_factory() as session:
+            snapshot = await session.get(RepoSnapshot, res_a.snapshot_id)
+            assert snapshot is not None
+            assert snapshot.status == SnapshotStatus.READY.value
+            chunk_count = int(
+                (
+                    await session.execute(
+                        select(func.count(CodeChunk.id)).where(
+                            CodeChunk.snapshot_id == res_a.snapshot_id
+                        )
+                    )
+                ).scalar_one()
+            )
+            symbol_count = int(
+                (
+                    await session.execute(
+                        select(func.count(CodeSymbol.id)).where(
+                            CodeSymbol.snapshot_id == res_a.snapshot_id
+                        )
+                    )
+                ).scalar_one()
+            )
+            assert chunk_count == res_a.chunks_count
+            assert symbol_count == res_a.symbols_count
+    finally:
+        await _cleanup(session_factory, repo_ids=[repo_id])
+
+
+async def test_indexer_worker_dlq_transitions_run_to_failed(
+    db_engine: AsyncEngine,
+    redis_client: Redis,
+    tmp_path: Path,
+) -> None:
+    session_factory = async_sessionmaker(
+        bind=db_engine,
+        class_=AsyncSession,
+        expire_on_commit=False,
+    )
+    repo_dir = tmp_path / "fixture_repo"
+    cache_root = tmp_path / "cache"
+    commit_1, _commit_2 = _create_fixture_repo(repo_dir)
+    repo_id = await _seed_repo(session_factory)
+    stream = f"test:repomedic.indexing.dlq:{uuid.uuid4().hex}"
+    dlq_stream = dlq_stream_name(stream)
+    group = f"test-indexer-dlq-{uuid.uuid4().hex[:8]}"
+    outbox_ids: list[int] = []
+    run_id: uuid.UUID | None = None
+
+    try:
+        async with session_factory() as session:
+            issue = Issue(
+                repository_id=repo_id,
+                issue_number=101,
+                title="Trigger DLQ failure",
+                url="https://github.com/repomedic-idx-test/repo/issues/101",
+            )
+            session.add(issue)
+            await session.flush()
+
+            run = Run(
+                repository_id=repo_id,
+                issue_id=issue.id,
+                commit_sha=commit_1,
+                state=RunState.QUEUED.value,
+            )
+            session.add(run)
+            await session.flush()
+            run_id = run.id
+
+            ob = await enqueue_outbox_event(
+                session,
+                topic=stream,
+                aggregate_type="run",
+                aggregate_id=str(run.id),
+                payload={
+                    "run_id": str(run.id),
+                    "repository_id": str(repo_id),
+                    "commit_sha": commit_1,
+                    "source_url": str(repo_dir),
+                },
+            )
+            outbox_ids.append(ob.id)
+            await session.commit()
+
+        relay = OutboxRelay(session_factory=session_factory, redis_client=redis_client)
+        await relay.relay_once()
+
+        await ensure_consumer_group(redis_client, stream, group)
+        messages = await read_group_messages(
+            redis_client,
+            stream=stream,
+            group=group,
+            consumer="indexer-dlq-1",
+            count=1,
+            block_ms=100,
+        )
+        assert len(messages) == 1
+
+        spec = WorkerStreamSpec(
+            worker_name="indexer",
+            stream=stream,
+            group=group,
+            event_type="worker.indexing_completed",
+            max_deliveries=1,
+        )
+        ok = await handle_indexing_message(
+            session_factory=session_factory,
+            redis_client=redis_client,
+            raw_message=messages[0],
+            spec=spec,
+            consumer="indexer-dlq-1",
+            cache_root=cache_root,
+            embedding_provider=_FailingEmbeddingProvider(),
+        )
+        assert ok is False
+
+        pending = await redis_client.xpending(stream, group)
+        assert int(pending["pending"]) == 0
+        dlq_entries = await redis_client.xrange(dlq_stream)
+        assert dlq_entries is not None
+        assert len(dlq_entries) == 1
+
+        async with session_factory() as session:
+            run_after = await session.get(Run, run_id)
+            assert run_after is not None
+            assert run_after.state == RunState.FAILED.value
+            assert run_after.completed_at is not None
+            assert run_after.error_message is not None
+            assert "simulated provider outage" in run_after.error_message
+
+            events = list(
+                (
+                    await session.scalars(
+                        select(RunEvent).where(RunEvent.run_id == run_id).order_by(RunEvent.seq)
+                    )
+                ).all()
+            )
+            state_changes = [
+                (e.payload["from_state"], e.payload["to_state"])
+                for e in events
+                if e.event_type == "run.state_changed"
+            ]
+            assert state_changes == [
+                ("QUEUED", "INDEXING"),
+                ("INDEXING", "FAILED"),
+            ]
+            failed_event = next(
+                e
+                for e in events
+                if e.event_type == "run.state_changed" and e.payload["to_state"] == "FAILED"
+            )
+            assert failed_event.payload["reason"] == "indexing_dead_lettered"
+    finally:
+        await redis_client.delete(stream, dlq_stream)
         await _cleanup(
             session_factory,
             repo_ids=[repo_id],

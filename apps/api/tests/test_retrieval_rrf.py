@@ -4,15 +4,23 @@ from __future__ import annotations
 
 import math
 import uuid
+from collections.abc import Sequence
+from typing import cast
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from repomedic.modules.evals.models import RetrievalMode
 from repomedic.modules.indexing import (
     DEFAULT_RRF_K,
+    EMBEDDING_DIMENSIONS,
+    EmbeddingTaskType,
     RetrievalError,
+    SnapshotCommitMismatchError,
     escape_like,
     fuse_rrf_rankings,
     normalize_path_prefix,
+    search_code,
 )
 
 
@@ -94,3 +102,60 @@ def test_normalize_path_prefix_and_escape_like() -> None:
 def test_normalize_path_prefix_rejects_unsafe_values(bad_prefix: str) -> None:
     with pytest.raises(RetrievalError):
         normalize_path_prefix(bad_prefix)
+
+
+async def test_search_code_embeds_query_before_opening_db_transaction() -> None:
+    events: list[str] = []
+
+    class _FakeSession:
+        def __init__(self) -> None:
+            self._in_tx = False
+
+        def in_transaction(self) -> bool:
+            return self._in_tx
+
+        async def scalar(self, _stmt: object) -> object:
+            self._in_tx = True
+            events.append("db_scalar")
+            return None
+
+        async def execute(self, _stmt: object) -> object:
+            self._in_tx = True
+            events.append("db_execute")
+            return None
+
+    fake_session = _FakeSession()
+
+    class _OrderCheckingEmbedder:
+        @property
+        def model_name(self) -> str:
+            return "order-check-embedder"
+
+        @property
+        def dimensions(self) -> int:
+            return EMBEDDING_DIMENSIONS
+
+        async def embed_texts(
+            self,
+            texts: Sequence[str],
+            *,
+            task_type: EmbeddingTaskType = EmbeddingTaskType.RETRIEVAL_DOCUMENT,
+        ) -> list[list[float]]:
+            _ = (texts, task_type)
+            assert fake_session.in_transaction() is False
+            events.append("embed_texts")
+            vec = [0.0] * EMBEDDING_DIMENSIONS
+            vec[0] = 1.0
+            return [vec]
+
+    with pytest.raises(SnapshotCommitMismatchError):
+        await search_code(
+            cast(AsyncSession, fake_session),
+            snapshot_id=uuid.uuid4(),
+            commit_sha="a" * 40,
+            query="find invoice discount",
+            mode=RetrievalMode.HYBRID,
+            embedding_provider=_OrderCheckingEmbedder(),
+        )
+
+    assert events == ["embed_texts", "db_scalar"]

@@ -17,6 +17,7 @@ from repomedic.modules.indexing.snapshot_store import (
     InvalidCommitShaError,
     PathEscapeError,
     SnapshotCheckoutError,
+    _build_git_env,
     iter_python_files,
     materialize_snapshot,
     resolve_safe_path,
@@ -208,3 +209,24 @@ async def test_materialize_snapshot_missing_commit_leaves_no_partial_dir(tmp_pat
     repo_cache_dir = cache_root / str(repo_id)
     assert not (repo_cache_dir / missing_sha).exists()
     assert list(repo_cache_dir.iterdir()) == []
+
+
+def test_build_git_env_strips_secrets_and_isolates_git_config(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://secret")
+    monkeypatch.setenv("REDIS_URL", "redis://secret")
+    monkeypatch.setenv("GEMINI_API_KEY", "secret-gemini-key")
+    monkeypatch.setenv("GITHUB_WEBHOOK_SECRET", "secret-webhook")
+    monkeypatch.setenv("PATH", "/usr/bin")
+
+    env = _build_git_env()
+    assert "DATABASE_URL" not in env
+    assert "REDIS_URL" not in env
+    assert "GEMINI_API_KEY" not in env
+    assert "GITHUB_WEBHOOK_SECRET" not in env
+    assert env["PATH"] == "/usr/bin"
+    assert env["GIT_TERMINAL_PROMPT"] == "0"
+    assert env["GIT_ASKPASS"] == ""
+    assert env["GIT_CONFIG_NOSYSTEM"] == "1"
+    assert env["GIT_CONFIG_GLOBAL"] == os.devnull

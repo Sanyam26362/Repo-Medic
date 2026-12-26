@@ -38,6 +38,7 @@ INDEXER_SPEC = WorkerStreamSpec(
     stream=TOPIC_INDEXING,
     group=INDEXER_GROUP,
     event_type="worker.indexing_completed",
+    claim_idle_ms=180_000,
 )
 
 

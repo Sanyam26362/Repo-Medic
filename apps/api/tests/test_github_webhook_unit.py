@@ -84,15 +84,27 @@ async def test_webhook_invalid_hmac_returns_401_without_db() -> None:
     assert response.status_code == 401
 
 
-async def test_webhook_production_without_secret_fails_closed_503() -> None:
-    app = create_app(_make_settings(app_env="production", webhook_secret=None))
+@pytest.mark.parametrize(
+    ("app_env", "secret"),
+    [
+        ("production", None),
+        ("production", "   "),
+        ("staging", None),
+        ("staging", "   "),
+    ],
+)
+async def test_webhook_production_or_staging_without_secret_fails_closed_503(
+    app_env: Literal["production", "staging"],
+    secret: str | None,
+) -> None:
+    app = create_app(_make_settings(app_env=app_env, webhook_secret=secret))
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         response = await client.post(
             "/webhooks/github",
             content=b'{"action":"opened"}',
             headers={
-                "X-GitHub-Delivery": "deliv-prod",
+                "X-GitHub-Delivery": f"deliv-{app_env}",
                 "X-GitHub-Event": "issues",
             },
         )

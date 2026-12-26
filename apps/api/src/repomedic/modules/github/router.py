@@ -39,8 +39,11 @@ async def receive_github_webhook(request: Request) -> JSONResponse:
         )
 
     settings: Settings = request.app.state.settings
-    secret = settings.app.github_webhook_secret
-    if secret is None and settings.app.app_env == "production":
+    raw_secret = settings.app.github_webhook_secret
+    secret = raw_secret.strip() if raw_secret else None
+    if not secret:
+        secret = None
+    if secret is None and settings.app.app_env in ("production", "staging"):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="GitHub webhook secret is not configured",
