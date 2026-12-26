@@ -1,7 +1,7 @@
-"""Async Alembic environment scaffold for RepoMedic.
+"""Async Alembic environment for RepoMedic.
 
-Phase 0 contains no business tables or migrations yet. Phase 1 will register
-SQLAlchemy domain models against `repomedic.core.db.Base.metadata`.
+Registers all Phase 1 SQLAlchemy domain models via `repomedic.core.models`
+against `repomedic.core.db.Base.metadata`.
 """
 
 from __future__ import annotations
@@ -15,13 +15,15 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from repomedic.core.config import get_settings
-from repomedic.core.db import Base
+from repomedic.core.models import ALL_MODELS, Base
 
 config = context.config
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
+if not ALL_MODELS:
+    raise RuntimeError("Expected domain models to be registered before running Alembic")
 target_metadata = Base.metadata
 
 
@@ -36,6 +38,7 @@ def run_migrations_offline() -> None:
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        compare_type=True,
     )
 
     with context.begin_transaction():
@@ -44,7 +47,11 @@ def run_migrations_offline() -> None:
 
 def do_run_migrations(connection: Connection) -> None:
     """Execute migrations synchronously within an async connection callback."""
-    context.configure(connection=connection, target_metadata=target_metadata)
+    context.configure(
+        connection=connection,
+        target_metadata=target_metadata,
+        compare_type=True,
+    )
 
     with context.begin_transaction():
         context.run_migrations()

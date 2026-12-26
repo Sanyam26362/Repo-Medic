@@ -6,9 +6,9 @@
 
 ## Current Phase
 
-**Phase 0 Complete — Ready for Phase 1 (Data Model, State Machine & Async Event Backbone)**
+**Phase 1 In Progress — Slice 1.1 Complete (Core Schema, Async ORM Models & Initial Migration)**
 
-- Last updated: `2026-12-25`
+- Last updated: `2026-12-26`
 - Repository initialized with `git init -b main` (no commits created yet).
 
 ---
@@ -38,13 +38,30 @@
 - [x] `infra/sandbox/Dockerfile.python-base` (hardened non-root UID `10001`, Python 3.12 + `pytest` + `pytest-timeout`)
 - [x] `docker-compose.yml` (`postgres`, `redis`, `api`, `web`, optional `workers` profile for `indexer-worker` & `agent-worker`)
 
+### Part 3 — Phase 1.1 Core PostgreSQL Schema, SQLAlchemy 2.0 Async Models & Initial Alembic Migration
+- [x] Deterministic constraint naming convention (`NAMING_CONVENTION`) and `enum_check_sql()` helper on `Base` in `apps/api/src/repomedic/core/db.py`
+- [x] SQLAlchemy 2.0 async ORM models (`Mapped[]`, `mapped_column()`, `JSONB`, `TIMESTAMPTZ`, `String` + `StrEnum` `CHECK` constraints) for all 11 Phase 1 core tables:
+  - `modules/repos/models.py`: `Repository`, `RepoSnapshot`, `SnapshotStatus`
+  - `modules/github/models.py`: `WebhookDelivery`, `WebhookDeliveryStatus`, `PullRequest`, `PullRequestStatus`
+  - `modules/issues/models.py`: `Issue`, `IssueState`
+  - `modules/runs/models.py`: `RunState` (11 exact states), `RunStepStatus`, `Run`, `RunStep`, `RunEvent`, `OutboxEvent`, `Patch`
+  - `modules/evals/models.py`: `EvalRun`, `RetrievalMode`
+- [x] Central model registry `apps/api/src/repomedic/core/models.py` (`ALL_MODELS`) wired into `apps/api/alembic/env.py` (`compare_type=True`)
+- [x] Initial Alembic migration `apps/api/alembic/versions/0bf508211706_initial_core_schema.py` (all 11 tables, constraints, partial index `ix_outbox_events_unpublished`, clean `downgrade()`; no `code_chunks`/`code_symbols`)
+- [x] Registered `integration` pytest marker in `apps/api/pyproject.toml`
+- [x] Offline schema unit tests (`apps/api/tests/test_models_schema.py`) and live PostgreSQL 16 + `pgvector` integration tests (`apps/api/tests/test_migrations_and_constraints.py`)
+
 ---
 
 ## Files Created / Modified
 
 - **Root & `.github/`:** `.gitattributes`, `.gitignore`, `.env.example`, `AGENTS.md`, `CLAUDE.md`, `README.md`, `docker-compose.yml`, `.github/copilot-instructions.md`
 - **Docs & Evals:** `docs/SPEC.md`, `docs/ARCHITECTURE.md`, `docs/PHASES.md`, `docs/CONVENTIONS.md`, `docs/PROGRESS.md`, `docs/adr/0001-modular-monolith-and-stack.md`, `evals/README.md`
-- **Backend (`apps/api/`):** `pyproject.toml`, `Dockerfile`, `alembic.ini`, `alembic/env.py`, `alembic/script.py.mako`, `alembic/versions/.gitkeep`, `src/repomedic/__init__.py`, `src/repomedic/main.py`, `src/repomedic/core/__init__.py`, `src/repomedic/core/config.py`, `src/repomedic/core/logging.py`, `src/repomedic/core/telemetry.py`, `src/repomedic/core/db.py`, `src/repomedic/core/redis.py`, `src/repomedic/modules/__init__.py`, `src/repomedic/modules/{repos,issues,runs,indexing,agent,sandbox,github,evals}/__init__.py`, `tests/__init__.py`, `tests/test_health.py`
+- **Backend (`apps/api/`):**
+  - Phase 0: `pyproject.toml`, `Dockerfile`, `alembic.ini`, `alembic/env.py`, `alembic/script.py.mako`, `alembic/versions/.gitkeep`, `src/repomedic/__init__.py`, `src/repomedic/main.py`, `src/repomedic/core/__init__.py`, `src/repomedic/core/config.py`, `src/repomedic/core/logging.py`, `src/repomedic/core/telemetry.py`, `src/repomedic/core/db.py`, `src/repomedic/core/redis.py`, `src/repomedic/modules/__init__.py`, `src/repomedic/modules/{repos,issues,runs,indexing,agent,sandbox,github,evals}/__init__.py`, `tests/__init__.py`, `tests/test_health.py`
+  - Phase 1.1:
+    - Modified: `src/repomedic/core/db.py`, `alembic/env.py`, `pyproject.toml`
+    - Created: `src/repomedic/core/models.py`, `src/repomedic/modules/repos/models.py`, `src/repomedic/modules/github/models.py`, `src/repomedic/modules/issues/models.py`, `src/repomedic/modules/runs/models.py`, `src/repomedic/modules/evals/models.py`, `alembic/versions/0bf508211706_initial_core_schema.py`, `tests/test_models_schema.py`, `tests/test_migrations_and_constraints.py`
 - **Workers (`apps/workers/`):** `Dockerfile`, `indexer_worker.py`, `agent_worker.py`
 - **Frontend (`apps/web/`):** Next.js 16 scaffold (`package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`)
 - **Infra (`infra/`):** `postgres/init.sql`, `sandbox/Dockerfile.python-base`
@@ -53,7 +70,20 @@
 
 ## Verification Commands Run & Results
 
-### Backend (`apps/api`, Python 3.12.10 virtualenv `.venv`)
+### Phase 1.1 Backend (`apps/api`, Python 3.12.10 virtualenv `.venv`, PostgreSQL 16 + `pgvector 0.8.7` on `localhost:5435`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `.\.venv\Scripts\alembic.exe upgrade head` | `0` | `Running upgrade  -> 0bf508211706, initial core schema` |
+| `.\.venv\Scripts\alembic.exe downgrade base` | `0` | `Running downgrade 0bf508211706 -> , initial core schema` |
+| `.\.venv\Scripts\alembic.exe upgrade head` | `0` | `Running upgrade  -> 0bf508211706, initial core schema` |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 27 source files` |
+| `.\.venv\Scripts\pytest.exe -v` | `0` | `18 passed in 1.52s` |
+| `.\.venv\Scripts\pytest.exe -v -m "not integration"` | `0` | `9 passed, 9 deselected in 1.03s` |
+
+- Live DB inspection verified all 11 domain tables + `alembic_version` (`0bf508211706`), `vector` extension `0.8.7` intact, and `0` stray rows left in `repositories`, `runs`, `webhook_deliveries`, and `eval_runs`.
+
+### Phase 0 Backend Baseline (`apps/api`, Python 3.12.10 virtualenv `.venv`)
 | Command | Exit Code | Result |
 | :--- | :---: | :--- |
 | `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
@@ -84,19 +114,20 @@
    - Replaced `try/except NotImplementedError: pass` with `contextlib.suppress(NotImplementedError)` in both worker stubs to satisfy `ruff` rule `SIM105`.
    - Removed unused `# type: ignore[misc]` in `core/redis.py` and unused `mypy.overrides` entries in `pyproject.toml` to satisfy `mypy --strict`.
    - Set `asyncio_default_fixture_loop_scope = "function"` in `apps/api/pyproject.toml` to eliminate the `pytest-asyncio` deprecation warning.
-5. **Strict Phase 0 scope upheld:** No business DB tables, no Alembic revisions, no Tree-sitter parsing, no LLM calls, no Redis Streams consumer loops, and no Docker SDK sandbox execution were implemented.
+5. **Strict Phase 0 scope upheld:** No business DB tables, no Alembic revisions, no Tree-sitter parsing, no LLM calls, no Redis Streams consumer loops, and no Docker SDK sandbox execution were implemented in Phase 0.
+6. **Host port collisions for Compose `postgres`/`redis`:** On this machine, port `5432` is occupied by `sih_postgis_db` (`postgis/postgis:15-3.4`) and port `6379` is occupied by `inkloom_redis` (`redis:7-alpine`). Without modifying `docker-compose.yml` or touching those containers, RepoMedic's `repo-issue-ai-postgres-1` (`pgvector/pgvector:pg16`) was started with `POSTGRES_PORT=5435` (`DATABASE_URL=postgresql+asyncpg://repomedic:repomedic_dev_password@localhost:5435/repomedic`). `redis` was left unstarted for Slice 1.1 because it is not used by migrations or DB constraint tests.
+7. **`pull_requests.run_id` cascade choice:** Set `ondelete="CASCADE"` (instead of `RESTRICT`) so deleting a `repositories` row cleanly cascades through `runs` and `pull_requests` without an order-dependent foreign-key violation.
+8. **`run_events` `(run_id, seq)` index:** The `UNIQUE (run_id, seq)` constraint (`uq_run_events_run_id_seq`) creates the backing B-tree index on `(run_id, seq)` automatically in PostgreSQL, avoiding a redundant duplicate non-unique index.
 
 ---
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 1 — Data Model, State Machine & Async Event Backbone** (see [`PHASES.md`](PHASES.md) and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
+Begin **Phase 1.2 — Explicit PostgreSQL-Backed Run State Machine** (see [`PHASES.md`](PHASES.md) and [`ARCHITECTURE.md`](ARCHITECTURE.md) §4):
 
-1. Start Docker Desktop and bring up `postgres` + `redis` (`docker compose up -d postgres redis`), then verify `GET /readyz` returns `200 OK` with `pgvector_enabled: true`.
-2. Implement SQLAlchemy 2.0 async models (using `Base` in `repomedic.core.db`) for the core Phase 1 tables:
-   - `repositories`, `repo_snapshots`, `webhook_deliveries`, `issues`, `runs`, `run_steps`, `run_events`, `outbox_events`, `patches`, `pull_requests`, `eval_runs`.
-   - Register models in `apps/api/alembic/env.py` and generate + test the initial Alembic migration (`upgrade head` and `downgrade base`).
-3. Implement the explicit PostgreSQL-backed run state machine in `repomedic.modules.runs` enforcing valid transitions (`QUEUED -> INDEXING -> RETRIEVING -> DIAGNOSING -> PATCHING -> VERIFYING -> PR_CREATED`, terminal `FAILED`, `BUDGET_EXCEEDED`, `TIMED_OUT`, `LOW_CONFIDENCE`).
-4. Implement Transactional Outbox writer/dispatcher and Redis Streams consumer group helpers (`XADD`, `XREADGROUP`, `XACK`) and wire minimal worker consumption tests in `apps/workers/`.
-5. Add unit & integration tests covering valid/invalid state transitions, outbox atomicity, and duplicate `delivery_id` idempotency.
-6. Run `ruff`, `mypy`, and `pytest`, verify Alembic upgrade/downgrade against live Postgres 16 + `pgvector`, and update `docs/PROGRESS.md`.
+1. Ensure PostgreSQL 16 + `pgvector` is reachable (currently running on `localhost:5435` via `repo-issue-ai-postgres-1`).
+2. Implement the explicit transition table and transactional transition service in `apps/api/src/repomedic/modules/runs/` enforcing legal transitions (`QUEUED -> INDEXING -> RETRIEVING -> DIAGNOSING -> PATCHING -> VERIFYING -> PR_CREATED`, recoverable `VERIFYING -> DIAGNOSING`, terminal `FAILED`, `BUDGET_EXCEEDED`, `TIMED_OUT`, `LOW_CONFIDENCE`).
+3. Enforce optimistic locking using `runs.version` (and/or `SELECT ... FOR UPDATE`), increment `version`, update `started_at`/`completed_at`, and append a monotonic `run_events` row (`seq`) inside the same PostgreSQL transaction.
+4. Add offline unit tests for every valid and invalid state transition plus live PostgreSQL integration tests covering optimistic lock conflict detection, `run_events` ordering, and terminal-state immutability.
+5. Do not implement the outbox relay loop or Redis Streams consumer (Slice 1.3) or REST/webhook routes (Slice 1.4).
+6. Run `ruff`, `mypy`, and `pytest` (both full and `-m "not integration"`), and update `docs/PROGRESS.md`.
