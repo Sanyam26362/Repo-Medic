@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 1 In Progress — Slice 1.1 Complete (Core Schema, Async ORM Models & Initial Migration)**
+**Phase 1 In Progress — Slice 1.2 Complete (Explicit PostgreSQL-Backed Run State Machine)**
 
 - Last updated: `2026-12-26`
-- Repository initialized with `git init -b main` (no commits created yet).
+- Branch: `phase-1/run-state-machine` (base commit: `49a6c73 feat(db): add phase 1 core ORM models and initial alembic migration`)
 
 ---
 
@@ -51,6 +51,12 @@
 - [x] Registered `integration` pytest marker in `apps/api/pyproject.toml`
 - [x] Offline schema unit tests (`apps/api/tests/test_models_schema.py`) and live PostgreSQL 16 + `pgvector` integration tests (`apps/api/tests/test_migrations_and_constraints.py`)
 
+### Part 4 — Phase 1.2 Explicit PostgreSQL-Backed Run State Machine
+- [x] Pure-domain state machine `apps/api/src/repomedic/modules/runs/state_machine.py` (`TERMINAL_STATES`, immutable `MappingProxyType` `ALLOWED_TRANSITIONS` matching `docs/ARCHITECTURE.md` §4, `is_terminal`, `can_transition`, `validate_transition`, typed domain exceptions `RunNotFoundError`, `InvalidStateTransitionError`, `OptimisticLockError`)
+- [x] Transactional async service `apps/api/src/repomedic/modules/runs/service.py` (`append_run_event`, `transition_run_state`, `TransitionResult`) with `SELECT ... FOR UPDATE` + `populate_existing=True`, optimistic lock validation, UTC timestamps (`started_at`/`completed_at`/`updated_at`), atomic monotonic `run_events` insert via `flush()` only (never `commit()`), and `structlog` transition logging
+- [x] Public exports in `apps/api/src/repomedic/modules/runs/__init__.py`
+- [x] Exhaustive offline 121-pair unit tests against independent 23-edge `EXPECTED_ALLOWED_EDGES` oracle (`apps/api/tests/test_run_state_machine.py`) and live PostgreSQL integration + two-connection `FOR UPDATE` concurrency tests (`apps/api/tests/test_run_state_machine_integration.py`, including `test_append_run_event_unknown_run_id_raises_not_found`)
+
 ---
 
 ## Files Created / Modified
@@ -62,6 +68,9 @@
   - Phase 1.1:
     - Modified: `src/repomedic/core/db.py`, `alembic/env.py`, `pyproject.toml`
     - Created: `src/repomedic/core/models.py`, `src/repomedic/modules/repos/models.py`, `src/repomedic/modules/github/models.py`, `src/repomedic/modules/issues/models.py`, `src/repomedic/modules/runs/models.py`, `src/repomedic/modules/evals/models.py`, `alembic/versions/0bf508211706_initial_core_schema.py`, `tests/test_models_schema.py`, `tests/test_migrations_and_constraints.py`
+  - Phase 1.2:
+    - Modified: `src/repomedic/modules/runs/__init__.py`
+    - Created: `src/repomedic/modules/runs/state_machine.py`, `src/repomedic/modules/runs/service.py`, `tests/test_run_state_machine.py`, `tests/test_run_state_machine_integration.py`
 - **Workers (`apps/workers/`):** `Dockerfile`, `indexer_worker.py`, `agent_worker.py`
 - **Frontend (`apps/web/`):** Next.js 16 scaffold (`package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`)
 - **Infra (`infra/`):** `postgres/init.sql`, `sandbox/Dockerfile.python-base`
@@ -69,6 +78,16 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 1.2 Backend (`apps/api`, Python 3.12.10 virtualenv `.venv`, PostgreSQL 16 + `pgvector 0.8.7` on `localhost:5435`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 31 source files` |
+| `.\.venv\Scripts\pytest.exe -v -m "not integration"` | `0` | `132 passed, 21 deselected in 2.29s` |
+| `.\.venv\Scripts\pytest.exe -v` (with `DATABASE_URL` on `localhost:5435`) | `0` | `153 passed in 3.12s` |
+
+- Live DB check after test run verified `0` stray rows in `repositories`, `issues`, `runs`, and `run_events`.
 
 ### Phase 1.1 Backend (`apps/api`, Python 3.12.10 virtualenv `.venv`, PostgreSQL 16 + `pgvector 0.8.7` on `localhost:5435`)
 | Command | Exit Code | Result |
@@ -123,11 +142,11 @@
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 1.2 — Explicit PostgreSQL-Backed Run State Machine** (see [`PHASES.md`](PHASES.md) and [`ARCHITECTURE.md`](ARCHITECTURE.md) §4):
+Begin **Phase 1.3 — Transactional Outbox & Redis Streams Backbone** (see [`PHASES.md`](PHASES.md) and [`ARCHITECTURE.md`](ARCHITECTURE.md) §5):
 
-1. Ensure PostgreSQL 16 + `pgvector` is reachable (currently running on `localhost:5435` via `repo-issue-ai-postgres-1`).
-2. Implement the explicit transition table and transactional transition service in `apps/api/src/repomedic/modules/runs/` enforcing legal transitions (`QUEUED -> INDEXING -> RETRIEVING -> DIAGNOSING -> PATCHING -> VERIFYING -> PR_CREATED`, recoverable `VERIFYING -> DIAGNOSING`, terminal `FAILED`, `BUDGET_EXCEEDED`, `TIMED_OUT`, `LOW_CONFIDENCE`).
-3. Enforce optimistic locking using `runs.version` (and/or `SELECT ... FOR UPDATE`), increment `version`, update `started_at`/`completed_at`, and append a monotonic `run_events` row (`seq`) inside the same PostgreSQL transaction.
-4. Add offline unit tests for every valid and invalid state transition plus live PostgreSQL integration tests covering optimistic lock conflict detection, `run_events` ordering, and terminal-state immutability.
-5. Do not implement the outbox relay loop or Redis Streams consumer (Slice 1.3) or REST/webhook routes (Slice 1.4).
-6. Run `ruff`, `mypy`, and `pytest` (both full and `-m "not integration"`), and update `docs/PROGRESS.md`.
+1. Ensure PostgreSQL 16 + `pgvector` is reachable (currently running on `localhost:5435` via `repo-issue-ai-postgres-1`) and bring up an isolated Redis 7 instance (note: host port `6379` is occupied by `inkloom_redis`, so use a free port or avoid colliding with other stacks).
+2. Implement the Transactional Outbox writer and relay dispatcher (polling unpublished rows using the partial index `ix_outbox_events_unpublished` with `FOR UPDATE SKIP LOCKED`, publishing to Redis Streams via `XADD`, marking `published_at`, and recording retry attempts/`last_error` on failure).
+3. Implement Redis Streams consumer group helpers (`XGROUP CREATE`, `XREADGROUP`, `XACK`, `XAUTOCLAIM` recovery, dead-letter/retry handling) and wire minimal consumption logic in `apps/workers/` recording `run_events` via `repomedic.modules.runs.append_run_event`.
+4. Add offline unit tests and live Postgres + Redis integration tests covering outbox atomicity (rollback discards both state change and outbox row), relay retry behavior, duplicate/crash recovery, and consumer `XACK` semantics.
+5. Do not implement FastAPI REST/webhook endpoints (Slice 1.4) or alter Slice 1.1/1.2 contracts.
+6. Run `ruff`, `mypy`, and `pytest` (both offline and live integration), and update `docs/PROGRESS.md`.
