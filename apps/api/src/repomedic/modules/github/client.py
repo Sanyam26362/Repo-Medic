@@ -1130,6 +1130,17 @@ class FakeGitHubClient:
         head_sha = self.refs.get((safe_owner, safe_repo, f"refs/heads/{safe_head}"))
         if head_sha is None:
             raise GitHubConflictError(f"Head branch {safe_head!r} does not exist")
+        for (pr_owner, pr_repo, _), existing in self.pull_requests.items():
+            if (
+                (pr_owner, pr_repo) == (safe_owner, safe_repo)
+                and existing.state == "open"
+                and existing.head_ref == safe_head
+                and existing.base_ref == safe_base
+            ):
+                raise GitHubConflictError(
+                    f"An open pull request already exists for {safe_owner}:{safe_head} -> "
+                    f"{safe_base}"
+                )
         repo_key = (safe_owner, safe_repo)
         pr_number = self._next_pr_number.get(repo_key, 1)
         self._next_pr_number[repo_key] = pr_number + 1

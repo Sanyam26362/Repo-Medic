@@ -32,6 +32,23 @@ from repomedic.modules.github.errors import (
     GitHubError,
     GitHubNotFoundError,
     GitHubRateLimitError,
+    PRPreconditionError,
+)
+from repomedic.modules.github.pr_body import (
+    MAX_PR_BODY_CHARS,
+    MAX_PR_TITLE_CHARS,
+    build_branch_name,
+    build_commit_message,
+    build_pr_body,
+    build_pr_title,
+)
+from repomedic.modules.github.pr_service import (
+    PRCreationResult,
+    PreparedPatchChanges,
+    PublishedBranchResult,
+    create_pr_for_verified_run,
+    prepare_patch_changes,
+    publish_patch_branch,
 )
 
 __all__ = [
@@ -58,8 +75,21 @@ __all__ = [
     "HttpxGitHubClient",
     "InstallationToken",
     "InstallationTokenManager",
+    "MAX_PR_BODY_CHARS",
+    "MAX_PR_TITLE_CHARS",
+    "PRCreationResult",
+    "PRPreconditionError",
+    "PreparedPatchChanges",
+    "PublishedBranchResult",
+    "build_branch_name",
+    "build_commit_message",
     "build_github_client",
+    "build_pr_body",
+    "build_pr_title",
+    "create_pr_for_verified_run",
     "generate_app_jwt",
     "load_github_app_private_key",
+    "prepare_patch_changes",
+    "publish_patch_branch",
     "redact_secret",
 ]

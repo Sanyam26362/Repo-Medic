@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 5 Slice 5.1 Complete — Ready for Phase 5 Slice 5.2**
+**Phase 5 Slice 5.2 Complete — Ready for Phase 5 Slice 5.3**
 
 - Last updated: `2026-12-26`
-- Branch: `phase-5/github-app-client-and-auth` (uncommitted Phase 5 Slice 5.1)
+- Branch: `phase-5/evidence-pr-service` (uncommitted Phase 5 Slice 5.2)
 
 ---
 
@@ -185,6 +185,15 @@
 - [x] Exported public symbols from `apps/api/src/repomedic/modules/github/__init__.py`
 - [x] Added 100% offline unit tests (`apps/api/tests/test_github_app_auth_and_client.py`, 19 tests using ephemeral RSA-2048 keys & `httpx.MockTransport`) — caught and fixed a real redaction-after-truncation bug where an echoed RS256 JWT > 300 chars could leak its prefix in `auth.py`/`client.py` (now redacts full response text before truncating to 300 chars, plus boundary regression check)
 
+### Part 20 — Phase 5.2 Evidence-Backed PR Body Builder, Git Data Branch Publisher & Idempotent PR Service
+- [x] Added `PRPreconditionError(GitHubError)` to `apps/api/src/repomedic/modules/github/errors.py`
+- [x] Updated `FakeGitHubClient.create_pull_request` (`apps/api/src/repomedic/modules/github/client.py`) to raise `GitHubConflictError` on duplicate open `(owner, repo, head, base)` pull requests (matching GitHub HTTP 422 behavior)
+- [x] Implemented `apps/api/src/repomedic/modules/github/pr_body.py`: `build_branch_name`, `build_pr_title` (control-char stripped, `<= 120` chars), `build_commit_message` (issue, `run_id`, pinned `commit_sha`), and `build_pr_body` (Summary with `Fixes #N` + pinned `commit_sha`, Root-Cause & Confidence Assessment, Diff Summary, Two-Stage Verification Evidence with `<details>` logs, Audit Trail; `<untrusted_data>` wrappers stripped, dynamic backtick fences & inline code spans preventing Markdown/HTML breakout, hard `<= 60_000` char cap)
+- [x] Implemented `apps/api/src/repomedic/modules/github/pr_service.py`: frozen Pydantic v2 models (`PreparedPatchChanges`, `PublishedBranchResult`, `PRCreationResult`), pure in-memory `prepare_patch_changes` (re-applies `unified_diff` via `apply_unified_diff`, checks `diff_sha256`, re-runs `validate_workspace_for_verification` blocking protected paths without mutating `snapshot_root` or running `git`), Git Data API `publish_patch_branch` (refuses `default_branch` or non-`repomedic/` prefix, writes + `sha=None` deletes, idempotent reuse on matching `(parents, tree_sha)`, force-update on run-owned ref when tree differs), and 3-phase `create_pr_for_verified_run` (Short TX 1 precondition check & `PR_CREATED` fast path → outside-TX prep/publish/open PR with conflict adoption → Short TX 2 `FOR UPDATE` + `ON CONFLICT (repository_id, pr_number) DO NOTHING` + `VERIFYING -> PR_CREATED` + `github.pr_created` event; `dry_run=True` with zero side effects)
+- [x] Exported new public symbols from `apps/api/src/repomedic/modules/github/__init__.py`
+- [x] Added offline unit tests (`apps/api/tests/test_github_pr_service_unit.py`, 11 tests) and live PostgreSQL 16 integration tests (`apps/api/tests/test_github_pr_service_integration.py`, 11 tests verifying happy path, `PR_CREATED` idempotent 0-call return, crash-recovery PR adoption, `dry_run=True`, all 7 negative preconditions, and concurrent `VERIFYING -> FAILED` abort before TX 2 with zero orphaned `PullRequest` rows)
+- [x] Applied Slice 5.2 review fixes: unwrapped nested `confidence_payload["assessment"]` with `rationale` (fallback `summary`) and bool score guard in `pr_body.py`; enforced pre-insert `state_now` check (`PR_CREATED` reuse vs non-`VERIFYING` `PRPreconditionError`) inside TX 2 `_persist_pr_and_transition` in `pr_service.py`; upgraded tests to real `ConfidenceGateDecision.to_run_confidence_payload()`
+
 ---
 
 ## Files Created / Modified
@@ -243,6 +252,9 @@
   - Phase 5.1:
     - Modified: `pyproject.toml`, `src/repomedic/core/config.py`, `src/repomedic/modules/github/__init__.py`, `.env.example`
     - Created: `src/repomedic/modules/github/errors.py`, `src/repomedic/modules/github/auth.py`, `src/repomedic/modules/github/client.py`, `tests/test_github_app_auth_and_client.py`
+  - Phase 5.2:
+    - Modified: `src/repomedic/modules/github/errors.py`, `src/repomedic/modules/github/client.py`, `src/repomedic/modules/github/__init__.py`
+    - Created: `src/repomedic/modules/github/pr_body.py`, `src/repomedic/modules/github/pr_service.py`, `tests/test_github_pr_service_unit.py`, `tests/test_github_pr_service_integration.py`
 - **Workers (`apps/workers/`):** `Dockerfile`, `indexer_worker.py`, `agent_worker.py`
 - **Frontend (`apps/web/`):** Next.js 16 scaffold (`package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`)
 - **Infra (`infra/`):** `postgres/init.sql`, `sandbox/Dockerfile.python-base`
@@ -250,6 +262,20 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 5.2 Evidence-Backed PR Service (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `docker compose config --quiet` | `0` | Valid |
+| `docker compose --profile workers config --quiet` | `0` | Valid |
+| `.\.venv\Scripts\alembic.exe check` | `0` | `No new upgrade operations detected.` |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 95 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\pytest.exe -v tests/test_github_pr_service_unit.py tests/test_github_pr_service_integration.py` | `0` | `22 passed in 2.76s` |
+| `.\.venv\Scripts\pytest.exe -q -m "not integration"` | `0` | `429 passed, 80 deselected in 7.34s` |
+
+- Live cleanup check verified `0` stray DB rows across all 13 public tables (`DB_TABLES= 13 DB_NONZERO= {}`) and zero CRLF files (`CRLF_FILES=`) across all modified Slice 5.2 files.
 
 ### Phase 5.1 GitHub App Auth & REST Client (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |
@@ -526,7 +552,7 @@
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 5 — GitHub Integration & Evidence-Backed PR Pipeline (Slice 5.2)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
+Begin **Phase 5 — GitHub Integration & Evidence-Backed PR Pipeline (Slice 5.3)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
 
-1. Build branch creation from pinned `commit_sha`, validated patch + reproduction test commit via the Git Data API (`GitHubClient`), evidence-backed PR body generation (root cause, diff summary, Fail-to-Pass & Pass-to-Pass `verification_logs`, confidence & cost audit trail), and `PullRequest` persistence using `FakeGitHubClient` for offline tests.
-2. Follow with Slice 5.3/5.4: `VERIFYING -> PR_CREATED` transition wiring in `agent_worker` / publisher service, PR status webhook tracking (`pull_request`, `check_run`), and Phase 5 end-to-end exit gate verification.
+1. Wire `create_pr_for_verified_run` into `agent_worker` / `modules/agent/worker_handler.py` (invoking PR creation only when a run finishes verification in `VERIFYING` with a passing `Patch` and configured GitHub App credentials) and add end-to-end worker tests.
+2. Follow with Slice 5.4: PR status webhook tracking (`pull_request`, `check_run`), updated webhook handling in `modules/github/service.py`, and Phase 5 exit gate verification.

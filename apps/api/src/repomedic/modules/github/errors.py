@@ -47,3 +47,7 @@ class GitHubAPIError(GitHubError):
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
+
+
+class PRPreconditionError(GitHubError):
+    """Raised when a run or patch fails preconditions required before PR creation."""
