@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 2.1 Complete — Ready for Phase 2.2 (Tree-sitter Python AST Chunker & Symbol/Reference Extractor)**
+**Phase 2.2 Complete — Ready for Phase 2.3 (Embedding Provider, Idempotent Commit-Pinned Indexing Pipeline & Indexer Worker Wiring)**
 
 - Last updated: `2026-12-26`
-- Branch: `main` (base commit: `81f285b feat(api): add repos/runs REST endpoints and idempotent webhook stub`, uncommitted Slice 2.1 changes)
+- Branch: `phase-2/treesitter-ast-parser` (base commit: `02f9217 feat(indexing): add ADR-0002, code_chunks/code_symbols schema, and hardened snapshot store`, uncommitted Slice 2.2 changes)
 
 ---
 
@@ -81,6 +81,12 @@
 - [x] Implemented hardened read-only commit-pinned snapshot materializer (`apps/api/src/repomedic/modules/indexing/snapshot_store.py`): `validate_commit_sha`, `resolve_safe_path`, `materialize_snapshot` (zero `shell=True`, `stdin=DEVNULL`, enforced timeout + process kill, `core.hooksPath=<empty>`, `core.symlinks=false`, `core.autocrlf=false`, `core.fsmonitor=false`, `core.longpaths=true`, `protocol.file.allow=always` only for local sources, `HEAD == commit_sha` verification, `.git/` stripped, `.snapshot_complete` marker, idempotent cache hit, atomic staging rename with concurrent-race handling), and `iter_python_files`
 - [x] Updated `apps/api/tests/test_models_schema.py` (13 tables, `Vector(768)`, computed `TSVECTOR`, HNSW/GIN indexes, <= 63-char names) and added `apps/api/tests/test_snapshot_store.py` (offline + local fixture git repo tests) and `apps/api/tests/test_indexing_schema_integration.py` (live Postgres 16 + `pgvector` positive & negative constraint tests)
 
+### Part 8 — Phase 2.2 Tree-sitter Python AST Chunker & Symbol/Reference Extractor
+- [x] Added `tree-sitter>=0.23.0` (`0.27.0`) and `tree-sitter-python>=0.23.0` (`0.25.0`) to `apps/api/pyproject.toml` and installed into `apps/api/.venv`
+- [x] Implemented pure static deterministic AST parser & extractor (`apps/api/src/repomedic/modules/indexing/ast_parser.py`): frozen dataclasses (`ExtractedChunk`, `ExtractedSymbol`, `FileAstExtraction`, `SnapshotAstExtraction`), `module_name_from_path`, `parse_python_source` (`MODULE_HEADER`, `CLASS`, `FUNCTION`, `METHOD` with decorator attachment & no double-emission, `async def`, nested scopes, `DEFINITION` signature/docstring extraction, `REFERENCE` extraction for `IMPORT`/`CALL`/`ATTRIBUTE` without duplicating immediate callee attributes, syntax-error recovery, `file_too_large` skip, non-UTF-8 resilience, zero code execution), and `extract_snapshot_ast`
+- [x] Exported public AST extraction types/functions from `apps/api/src/repomedic/modules/indexing/__init__.py`
+- [x] Added comprehensive offline unit tests in `apps/api/tests/test_ast_extraction.py` covering multi-file fixture extraction, determinism, empty/comment/constants-only modules, malformed syntax recovery, oversized file skipping, non-UTF-8 bytes, and non-execution of malicious top-level code
+
 ---
 
 ## Files Created / Modified
@@ -104,6 +110,9 @@
   - Phase 2.1:
     - Modified: `.env.example`, `src/repomedic/core/config.py`, `src/repomedic/core/models.py`, `src/repomedic/modules/indexing/__init__.py`, `tests/test_models_schema.py`
     - Created: `docs/adr/0002-model-providers-and-embedding-strategy.md`, `src/repomedic/modules/indexing/models.py`, `src/repomedic/modules/indexing/snapshot_store.py`, `alembic/versions/03003be8438d_add_code_chunks_and_code_symbols.py`, `tests/test_snapshot_store.py`, `tests/test_indexing_schema_integration.py`
+  - Phase 2.2:
+    - Modified: `pyproject.toml`, `src/repomedic/modules/indexing/__init__.py`
+    - Created: `src/repomedic/modules/indexing/ast_parser.py`, `tests/test_ast_extraction.py`
 - **Workers (`apps/workers/`):** `Dockerfile`, `indexer_worker.py`, `agent_worker.py`
 - **Frontend (`apps/web/`):** Next.js 16 scaffold (`package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`)
 - **Infra (`infra/`):** `postgres/init.sql`, `sandbox/Dockerfile.python-base`
@@ -111,6 +120,15 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 2.2 Backend (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 51 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\pytest.exe -v -m "not integration"` | `0` | `177 passed, 38 deselected in 4.67s` |
+| `.\.venv\Scripts\pytest.exe -q` | `0` | `215 passed in 7.31s` |
 
 ### Phase 2.1 Backend (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |
@@ -217,14 +235,18 @@
     - Shortened snapshot staging directory name to `.staging-<8-hex>` and added `core.longpaths=true` so git init/fetch under deep Windows temp paths does not hit `MAX_PATH`.
     - `test_resolve_safe_path_rejects_escaping_symlink` uses a real symlink and passed on this host (includes a fallback guard if another Windows environment lacks symlink privilege).
     - `pgvector` Python client version installed in `.venv` is `0.5.1`.
+11. **Phase 2.2 Tree-sitter notes:**
+    - Installed `tree-sitter==0.27.0` and `tree-sitter-python==0.25.0`; both passed `mypy --strict` natively with zero `# type: ignore` suppressions.
+    - Chunks are sliced as full 1-indexed source lines (`start_line`..`end_line` inclusive) so indentation stays uniform and aligns 1:1 with future `get_file` windows.
+    - Call receivers that are themselves attribute expressions (e.g., `decimal.Decimal(...)`, `self._apply_rate(...)`) are emitted strictly as `CALL` references without duplicating the immediate callee as an `ATTRIBUTE` reference.
 
 ---
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 2.2 — Tree-sitter Python AST Chunker & Symbol/Reference Extractor** (see [`PHASES.md`](PHASES.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), and [`adr/0002-model-providers-and-embedding-strategy.md`](adr/0002-model-providers-and-embedding-strategy.md)):
+Begin **Phase 2.3 — Embedding Provider, Idempotent Commit-Pinned Indexing Pipeline & Indexer Worker Wiring** (see [`PHASES.md`](PHASES.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), and [`adr/0002-model-providers-and-embedding-strategy.md`](adr/0002-model-providers-and-embedding-strategy.md)):
 
-1. Add `tree-sitter` and `tree-sitter-python` dependencies to `apps/api/pyproject.toml`.
-2. Implement deterministic AST chunker (`module_header`, `class`, `function`, `method`) and symbol/reference extractor (`definition` and `reference` rows matching `ChunkKind`, `SymbolEntryKind`, `SymbolKind`) over files returned by `iter_python_files` and read safely via `resolve_safe_path`.
-3. Add offline unit tests against a fixture Python repository validating AST chunk boundaries, qualified names, docstrings, signatures, and symbol/reference extraction.
-4. Keep embedding generation, `EmbeddingProvider`, worker wiring (Slice 2.3), and hybrid RRF retrieval (Slice 2.4) out of scope until their dedicated slices.
+1. Implement typed `EmbeddingProvider` protocol, deterministic offline `HashEmbeddingProvider` (768-dim normalized), and Gemini `gemini-embedding-001` (`output_dimensionality=768`) HTTP provider with retry/backoff.
+2. Implement idempotent commit-pinned indexing pipeline (`index_snapshot`) persisting `repo_snapshots`, `code_chunks`, and `code_symbols` using `materialize_snapshot` + `extract_snapshot_ast` (skipping re-index when `READY` for the same `(repository_id, commit_sha)` unless forced).
+3. Wire `apps/workers/indexer_worker.py` to execute indexing for `repomedic.indexing` jobs and record state transitions / `run_events`.
+4. Add unit & live PostgreSQL/Redis integration tests verifying idempotent re-indexing, deterministic `commit_sha` isolation, and worker end-to-end execution (leaving hybrid RRF retrieval queries for Slice 2.4).
