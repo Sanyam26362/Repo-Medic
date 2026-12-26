@@ -6,7 +6,7 @@ import asyncio
 import contextlib
 import time
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
@@ -17,6 +17,7 @@ from docker.errors import APIError, NotFound
 from docker.models.containers import Container
 
 from repomedic.core.config import SandboxSettings
+from repomedic.core.db import ComponentHealth
 from repomedic.modules.agent.patching import RunWorkspaceState
 from repomedic.modules.agent.sandbox_adapter import (
     SandboxCommandResult,
@@ -168,6 +169,62 @@ def _build_command_argv(command: AllowedCommand, args: Sequence[str]) -> list[st
     return argv
 
 
+class _HealthImagesProtocol(Protocol):
+    def get(self, name: str) -> Any: ...
+
+
+class _HealthClientProtocol(Protocol):
+    def ping(self) -> Any: ...
+
+    @property
+    def images(self) -> _HealthImagesProtocol: ...
+
+    def close(self) -> Any: ...
+
+
+def _check_docker_sandbox_health_sync(
+    settings: SandboxSettings,
+    *,
+    client_factory: Callable[[], _HealthClientProtocol] | None = None,
+) -> ComponentHealth:
+    client: _HealthClientProtocol | docker.DockerClient | None = None
+    try:
+        client = client_factory() if client_factory is not None else docker.from_env()
+        client.ping()
+        client.images.get(settings.image)
+    except Exception as exc:
+        return ComponentHealth(
+            status="degraded",
+            detail=f"{type(exc).__name__}: {exc}",
+        )
+    finally:
+        if client is not None:
+            with contextlib.suppress(Exception):
+                client.close()
+    return ComponentHealth(status="ok", detail=settings.image)
+
+
+async def check_docker_sandbox_health(
+    settings: SandboxSettings,
+    *,
+    timeout_seconds: float = 3.0,
+    client_factory: Callable[[], _HealthClientProtocol] | None = None,
+) -> ComponentHealth:
+    """Verify Docker daemon connectivity and presence of the configured sandbox image."""
+    try:
+        async with asyncio.timeout(timeout_seconds):
+            return await asyncio.to_thread(
+                _check_docker_sandbox_health_sync,
+                settings,
+                client_factory=client_factory,
+            )
+    except TimeoutError:
+        return ComponentHealth(
+            status="degraded",
+            detail=f"Docker sandbox health check timed out after {timeout_seconds}s",
+        )
+
+
 class DockerSandboxAdapter:
     """Executes untrusted tests and allowlisted commands inside hardened Docker containers."""
 
@@ -183,13 +240,25 @@ class DockerSandboxAdapter:
             raise ValueError("max_stream_bytes must be >= 1024")
         self._settings = settings if settings is not None else SandboxSettings()
         self._client: docker.DockerClient | DockerClientProtocol | None = client
+        self._owns_client = False
         self._protected_paths = tuple(protected_paths)
         self._max_stream_bytes = max_stream_bytes
 
     def _get_client(self) -> docker.DockerClient | DockerClientProtocol:
         if self._client is None:
             self._client = docker.from_env()
+            self._owns_client = True
         return self._client
+
+    def close(self) -> None:
+        """Close the lazily created Docker SDK client if owned by this adapter."""
+        if self._owns_client and self._client is not None:
+            close_fn = getattr(self._client, "close", None)
+            if callable(close_fn):
+                with contextlib.suppress(Exception):
+                    close_fn()
+            self._client = None
+            self._owns_client = False
 
     def _effective_timeout(self, timeout_seconds: int) -> int:
         if timeout_seconds <= 0:

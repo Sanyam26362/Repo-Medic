@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 4, Slice 4.2 Complete — Two-Stage Verification Engine Verified — Ready for Phase 4 Slice 4.3**
+**Phase 4 Complete — All Exit Gates Verified — Ready for Phase 5 Slice 5.1**
 
 - Last updated: `2026-12-26`
-- Branch: `phase-4/docker-sandbox-runner` (uncommitted Phase 4 Slices 4.1 & 4.2)
+- Branch: `phase-4/worker-sandbox-wiring` (uncommitted Phase 4 Slice 4.3)
 
 ---
 
@@ -168,6 +168,14 @@
 - [x] Exported new verifier symbols from `apps/api/src/repomedic/modules/sandbox/__init__.py`
 - [x] Added offline unit tests (`apps/api/tests/test_verification_engine.py`, 44 tests) and live Docker integration tests (`apps/api/tests/test_verification_engine_integration.py`, 6 cases against `repomedic-sandbox-python:latest`: valid fix + new repro test, bad fix, regressing fix, tautological repro test, syntax-error repro test, and protected-path short-circuit with zero containers)
 
+### Part 18 — Phase 4.3 Agent Worker Sandbox Wiring & End-to-End Phase 4 Exit Gate
+- [x] Added owned-client lifecycle management (`close()`, `_owns_client`) and async `check_docker_sandbox_health(settings, timeout_seconds=...)` (checking `client.ping()` + `client.images.get(settings.image)` via `asyncio.to_thread` + `asyncio.timeout`, closing client in `finally`, returning `ComponentHealth`) to `apps/api/src/repomedic/modules/sandbox/docker_runner.py` and exported `check_docker_sandbox_health` from `apps/api/src/repomedic/modules/sandbox/__init__.py`
+- [x] Wired `DockerSandboxAdapter(settings=settings.sandbox)` as the default sandbox runtime in `apps/workers/agent_worker.py` (`process_message` and `run`, closing worker-owned adapters in `finally`, preserving injected `sandbox_adapter` overrides and `--check`/`--once`/`--consumer` CLI flags, keeping `AppSettings` and `SandboxSettings` strictly separated)
+- [x] Added `check_docker_sandbox_health` to `agent_worker.py --check` (`sandbox=sandbox_health.model_dump()`, `sandbox_adapter="DockerSandboxAdapter"`, included in `all_ok`)
+- [x] Added offline unit tests (`apps/api/tests/test_agent_worker_sandbox_unit.py`, 3 tests) verifying `agent_worker` defaults to `DockerSandboxAdapter`, `check_docker_sandbox_health` (`ok` / daemon unreachable / missing image), and `DockerSandboxAdapter.close()` client ownership
+- [x] Added live end-to-end Phase 4 integration tests (`apps/api/tests/test_phase4_worker_e2e_integration.py`, 2 tests against live Postgres 16 + `pgvector`, live Redis 7, and real `DockerSandboxAdapter` on `repomedic-sandbox-python:latest`): Outbox → Redis Streams → `agent_worker.process_message` → two-stage verification + idempotent redelivery, and real Docker regression-retry self-correction with `<untrusted_data source="verification_feedback">`
+- [x] **Phase 4 Exit Gates Verified:** Network access blocked (`network_mode="none"`), rootfs & `/workspace` read-only (only capped `tmpfs` `/tmp` writable), secret env vars completely absent, non-root UID/GID `10001:10001`, runaway tests killed on timeout with zero leaked containers, protected-file diffs (`.git/**`, `.github/workflows/**`, `Dockerfile*`, `.env*`) rejected before container creation, and Fail-to-Pass + Pass-to-Pass verdicts proven end-to-end through `agent_worker`
+
 ---
 
 ## Files Created / Modified
@@ -220,6 +228,9 @@
   - Phase 4.2:
     - Modified: `src/repomedic/modules/sandbox/__init__.py`, `src/repomedic/modules/sandbox/docker_runner.py`, `src/repomedic/modules/sandbox/security.py`, `src/repomedic/modules/agent/orchestrator.py`
     - Created: `src/repomedic/modules/sandbox/verifier.py`, `tests/test_verification_engine.py`, `tests/test_verification_engine_integration.py`
+  - Phase 4.3:
+    - Modified: `src/repomedic/modules/sandbox/docker_runner.py`, `src/repomedic/modules/sandbox/__init__.py`, `apps/workers/agent_worker.py`
+    - Created: `tests/test_agent_worker_sandbox_unit.py`, `tests/test_phase4_worker_e2e_integration.py`
 - **Workers (`apps/workers/`):** `Dockerfile`, `indexer_worker.py`, `agent_worker.py`
 - **Frontend (`apps/web/`):** Next.js 16 scaffold (`package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`)
 - **Infra (`infra/`):** `postgres/init.sql`, `sandbox/Dockerfile.python-base`
@@ -227,6 +238,23 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 4.3 Backend, Agent Worker & Full E2E (`apps/api`, Docker Engine `29.8.0`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `docker compose config --quiet` | `0` | Valid |
+| `docker compose --profile workers config --quiet` | `0` | Valid |
+| `.\.venv\Scripts\alembic.exe check` | `0` | `No new upgrade operations detected.` |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 87 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\python.exe ..\workers\agent_worker.py --check` | `0` | `ready: true` (`postgres: ok`, `pgvector_enabled: true`, `redis: ok`, `sandbox: ok` / `repomedic-sandbox-python:latest`, `DockerSandboxAdapter`) |
+| `.\.venv\Scripts\pytest.exe -v -m "not integration"` | `0` | `399 passed, 69 deselected in 4.96s` |
+| `.\.venv\Scripts\pytest.exe -v tests/test_phase4_worker_e2e_integration.py` | `0` | `2 passed in 19.10s` |
+| `.\.venv\Scripts\pytest.exe -v` | `0` | `468 passed in 80.32s (0:01:20)` |
+| `docker ps -a --filter label=repomedic.sandbox=true --format "{{.ID}} {{.Status}}"` | `0` | Empty (zero leaked sandbox containers) |
+
+- Live cleanup check verified `0` stray DB rows across all 13 public tables (`DB_NONZERO= {}`), `0` stray Redis keys (`REDIS_KEYS= 0 []`), and LF line endings (`CRLF_FILES= []`) on all 5 Slice 4.3 files.
 
 ### Phase 4.2 Backend & Live Docker Two-Stage Verifier (`apps/api`, Docker Engine `29.8.0`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |
@@ -472,7 +500,7 @@
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 4 — Hardened Docker Sandbox & Verification Engine (Slice 4.3 — Worker Wiring & End-to-End Phase 4 Exit Gate)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md) §6, and [`ARCHITECTURE.md`](ARCHITECTURE.md) §7):
+Begin **Phase 5 — GitHub Integration & Evidence-Backed PR Pipeline (Slice 5.1)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
 
-1. Wire `DockerSandboxAdapter` into `apps/workers/agent_worker.py` (replacing `MockSandboxAdapter` as default runtime adapter while preserving `--check`, `--once`, `--consumer`).
-2. Add and run an end-to-end Phase 4 worker integration test (outbox → Redis Streams → `agent_worker` → hardened Docker sandbox two-stage verification → `VERIFYING` with `Patch.verification_logs` schema v1), verify all Phase 4 exit gates, and finalize handoff for Phase 5.
+1. Implement GitHub App JWT / installation token manager and strengthen webhook signature/delivery handling in `apps/api/src/repomedic/modules/github/`.
+2. Build branch creation from pinned `commit_sha`, validated patch + reproduction test commit, evidence-backed PR opening (root cause, diff summary, Fail-to-Pass & Pass-to-Pass `verification_logs`, confidence & cost audit trail), `VERIFYING -> PR_CREATED` transition, and PR status webhook tracking.

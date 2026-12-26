@@ -6,6 +6,7 @@ from repomedic.modules.sandbox.docker_runner import (
     DockerClientProtocol,
     DockerContainerProtocol,
     DockerSandboxAdapter,
+    check_docker_sandbox_health,
 )
 from repomedic.modules.sandbox.pytest_parser import parse_pytest_counts
 from repomedic.modules.sandbox.security import (
@@ -66,6 +67,7 @@ __all__ = [
     "build_container_create_kwargs",
     "build_stage_artifact",
     "build_static_failure_report",
+    "check_docker_sandbox_health",
     "ensure_bounded_framed",
     "evaluate_repro_base",
     "evaluate_test_pass",

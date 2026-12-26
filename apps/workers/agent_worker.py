@@ -28,7 +28,6 @@ from repomedic.modules.agent import (
     ConfidenceGateConfig,
     GuardrailConfig,
     LLMProvider,
-    MockSandboxAdapter,
     SandboxAdapter,
     ToolRegistry,
     build_llm_provider,
@@ -40,6 +39,7 @@ from repomedic.modules.indexing import (
     HashEmbeddingProvider,
 )
 from repomedic.modules.runs.worker_consumer import WorkerStreamSpec
+from repomedic.modules.sandbox import DockerSandboxAdapter, check_docker_sandbox_health
 
 AGENT_GROUP = "agent-workers"
 AGENT_SPEC = WorkerStreamSpec(
@@ -81,10 +81,16 @@ async def process_message(
     confidence_config: ConfidenceGateConfig | None = None,
 ) -> bool:
     """Process one agent run stream message and XACK only after DB commit."""
-    app_settings = get_settings().app
+    settings = get_settings()
+    app_settings = settings.app
     resolved_llm = llm_provider if llm_provider is not None else build_llm_provider(app_settings)
     resolved_registry = tool_registry if tool_registry is not None else ToolRegistry()
-    resolved_sandbox = sandbox_adapter if sandbox_adapter is not None else MockSandboxAdapter()
+    owned_sandbox: DockerSandboxAdapter | None = None
+    if sandbox_adapter is None:
+        owned_sandbox = DockerSandboxAdapter(settings=settings.sandbox)
+        resolved_sandbox: SandboxAdapter = owned_sandbox
+    else:
+        resolved_sandbox = sandbox_adapter
     resolved_cache_root = (
         cache_root if cache_root is not None else Path(app_settings.snapshot_cache_dir)
     )
@@ -106,20 +112,24 @@ async def process_message(
         if confidence_config is not None
         else ConfidenceGateConfig(min_confidence_score=app_settings.min_confidence_score)
     )
-    return await handle_agent_message(
-        session_factory=session_factory,
-        redis_client=redis_client,
-        raw_message=raw_message,
-        spec=spec,
-        consumer=consumer or _default_consumer_name(),
-        llm_provider=resolved_llm,
-        tool_registry=resolved_registry,
-        sandbox_adapter=resolved_sandbox,
-        cache_root=resolved_cache_root,
-        embedding_provider=resolved_embedder,
-        guardrail_config=resolved_guardrails,
-        confidence_config=resolved_confidence,
-    )
+    try:
+        return await handle_agent_message(
+            session_factory=session_factory,
+            redis_client=redis_client,
+            raw_message=raw_message,
+            spec=spec,
+            consumer=consumer or _default_consumer_name(),
+            llm_provider=resolved_llm,
+            tool_registry=resolved_registry,
+            sandbox_adapter=resolved_sandbox,
+            cache_root=resolved_cache_root,
+            embedding_provider=resolved_embedder,
+            guardrail_config=resolved_guardrails,
+            confidence_config=resolved_confidence,
+        )
+    finally:
+        if owned_sandbox is not None:
+            owned_sandbox.close()
 
 
 async def consume_agent_once(
@@ -205,21 +215,28 @@ async def run(
         or (settings.app.xai_api_key and settings.app.xai_api_key.strip())
     )
 
+    owned_sandbox: DockerSandboxAdapter | None = None
     try:
         timeout = settings.app.readiness_timeout_seconds
-        pg_health, redis_health = await asyncio.gather(
+        pg_health, redis_health, sandbox_health = await asyncio.gather(
             check_postgres_health(engine, timeout_seconds=timeout),
             check_redis_health(redis_client, timeout_seconds=timeout),
+            check_docker_sandbox_health(settings.sandbox, timeout_seconds=timeout),
         )
-        all_ok = pg_health.status == "ok" and redis_health.status == "ok"
+        all_ok = (
+            pg_health.status == "ok"
+            and redis_health.status == "ok"
+            and sandbox_health.status == "ok"
+        )
         logger.info(
             "worker_dependency_check",
             worker="agent",
             postgres=pg_health.model_dump(),
             redis=redis_health.model_dump(),
+            sandbox=sandbox_health.model_dump(),
             embedding_provider=type(embedding_provider).__name__,
             llm_configured=llm_configured,
-            sandbox_adapter="MockSandboxAdapter",
+            sandbox_adapter="DockerSandboxAdapter",
             ready=all_ok,
         )
 
@@ -231,7 +248,8 @@ async def run(
 
         llm_provider = build_llm_provider(settings.app)
         tool_registry = ToolRegistry()
-        sandbox_adapter = MockSandboxAdapter()
+        owned_sandbox = DockerSandboxAdapter(settings=settings.sandbox)
+        sandbox_adapter = owned_sandbox
         cache_root = Path(settings.app.snapshot_cache_dir)
         guardrail_config = GuardrailConfig(
             max_steps=settings.app.max_agent_steps,
@@ -299,6 +317,8 @@ async def run(
             )
         return 0
     finally:
+        if owned_sandbox is not None:
+            owned_sandbox.close()
         await redis_client.aclose()
         await engine.dispose()
 
