@@ -10,6 +10,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from repomedic.core.db import get_db_session
+from repomedic.modules.github.models import PullRequest
+from repomedic.modules.github.schemas import PullRequestResponse
 from repomedic.modules.runs.models import Run, RunEvent, RunState
 from repomedic.modules.runs.schemas import RunEventResponse, RunResponse
 
@@ -81,3 +83,33 @@ async def list_run_events(
     )
     rows = (await session.scalars(stmt)).all()
     return [RunEventResponse.model_validate(row) for row in rows]
+
+
+@router.get(
+    "/{run_id}/pull-request",
+    response_model=PullRequestResponse,
+    responses={status.HTTP_404_NOT_FOUND: {"description": "Run or pull request not found"}},
+)
+async def get_run_pull_request(
+    run_id: uuid.UUID,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> PullRequestResponse:
+    """Return the tracked pull request opened for a run, or 404 if none exists."""
+    exists = await session.scalar(select(Run.id).where(Run.id == run_id))
+    if exists is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Run {run_id} not found",
+        )
+    pr_row = await session.scalar(
+        select(PullRequest)
+        .where(PullRequest.run_id == run_id)
+        .order_by(PullRequest.created_at.desc())
+        .limit(1)
+    )
+    if pr_row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Pull request for run {run_id} not found",
+        )
+    return PullRequestResponse.model_validate(pr_row)

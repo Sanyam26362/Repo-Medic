@@ -1229,3 +1229,18 @@ def build_github_client(settings: AppSettings) -> HttpxGitHubClient:
         api_base_url=settings.github_api_base_url,
         owns_token_manager=True,
     )
+
+
+def build_optional_github_client(settings: AppSettings) -> HttpxGitHubClient | None:
+    """Return a configured `HttpxGitHubClient`, or `None` when App credentials are unset."""
+    has_app_id = settings.github_app_id is not None
+    has_key = bool(
+        (settings.github_app_private_key_pem and settings.github_app_private_key_pem.strip())
+        or (
+            settings.github_app_private_key_path
+            and settings.github_app_private_key_path.strip()
+        )
+    )
+    if not has_app_id or not has_key:
+        return None
+    return build_github_client(settings)

@@ -5,12 +5,15 @@ from __future__ import annotations
 import hashlib
 import hmac
 from typing import Literal
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 
 from repomedic.core.config import AppSettings, Settings
 from repomedic.main import create_app
+from repomedic.modules.github import GitHubAPIError
+from repomedic.modules.github.schemas import WebhookIngestionResponse
 from repomedic.modules.github.service import verify_github_signature
 
 
@@ -140,6 +143,42 @@ def test_openapi_registers_all_phase1_routes() -> None:
         "/api/runs",
         "/api/runs/{run_id}",
         "/api/runs/{run_id}/events",
+        "/api/runs/{run_id}/pull-request",
         "/webhooks/github",
     }
     assert expected.issubset(paths)
+
+
+async def test_webhook_returns_502_on_upstream_github_error() -> None:
+    secret = "real-secret"
+    app = create_app(_make_settings(webhook_secret=secret))
+    app.state.session_factory = object()
+    body = b'{"action":"opened","repository":{"full_name":"octo/demo"}}'
+    transport = ASGITransport(app=app)
+    with patch(
+        "repomedic.modules.github.router.process_github_webhook",
+        new=AsyncMock(side_effect=GitHubAPIError("upstream 503", status_code=503)),
+    ):
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            response = await client.post(
+                "/webhooks/github",
+                content=body,
+                headers={
+                    "X-GitHub-Delivery": "deliv-gh-err",
+                    "X-GitHub-Event": "issues",
+                    "X-Hub-Signature-256": _sign(secret, body),
+                },
+            )
+    assert response.status_code == 502
+    assert "upstream 503" in response.json()["detail"]
+
+
+def test_webhook_ingestion_response_contract_unchanged() -> None:
+    resp = WebhookIngestionResponse(status="accepted", delivery_id="d1")
+    assert set(resp.model_dump().keys()) == {
+        "status",
+        "delivery_id",
+        "run_id",
+        "outbox_event_id",
+        "reason",
+    }

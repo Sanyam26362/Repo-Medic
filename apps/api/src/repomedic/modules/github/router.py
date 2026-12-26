@@ -1,4 +1,4 @@
-"""FastAPI route for idempotent GitHub webhook ingestion."""
+"""FastAPI route for idempotent GitHub webhook ingestion and PR/check tracking."""
 
 from __future__ import annotations
 
@@ -9,8 +9,10 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from repomedic.core.config import Settings
+from repomedic.modules.github.client import GitHubClient
+from repomedic.modules.github.errors import GitHubError
 from repomedic.modules.github.schemas import WebhookIngestionResponse
-from repomedic.modules.github.service import ingest_github_webhook, verify_github_signature
+from repomedic.modules.github.service import process_github_webhook, verify_github_signature
 
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 
@@ -23,13 +25,14 @@ router = APIRouter(prefix="/webhooks", tags=["webhooks"])
         status.HTTP_200_OK: {"model": WebhookIngestionResponse},
         status.HTTP_400_BAD_REQUEST: {"description": "Missing headers or malformed JSON payload"},
         status.HTTP_401_UNAUTHORIZED: {"description": "Invalid webhook HMAC signature"},
+        status.HTTP_502_BAD_GATEWAY: {"description": "Upstream GitHub API error during SHA lookup"},
         status.HTTP_503_SERVICE_UNAVAILABLE: {
             "description": "Webhook secret not configured in production"
         },
     },
 )
 async def receive_github_webhook(request: Request) -> JSONResponse:
-    """Verify, deduplicate, and atomically enqueue GitHub webhook deliveries."""
+    """Verify, deduplicate, and atomically ingest GitHub webhook deliveries."""
     delivery_id = (request.headers.get("X-GitHub-Delivery") or "").strip()
     event_type = (request.headers.get("X-GitHub-Event") or "").strip()
     if not delivery_id or not event_type:
@@ -77,14 +80,21 @@ async def receive_github_webhook(request: Request) -> JSONResponse:
 
     payload: dict[str, object] = {str(k): v for k, v in decoded_body.items()}
     session_factory: async_sessionmaker[AsyncSession] = request.app.state.session_factory
-    async with session_factory() as session:
-        result = await ingest_github_webhook(
-            session,
+    github_client: GitHubClient | None = getattr(request.app.state, "github_client", None)
+    try:
+        result = await process_github_webhook(
+            session_factory=session_factory,
+            github_client=github_client,
             delivery_id=delivery_id,
             event_type=event_type,
             signature_valid=signature_valid,
             payload=payload,
         )
+    except GitHubError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Upstream GitHub API error: {exc}",
+        ) from None
 
     http_status = (
         status.HTTP_202_ACCEPTED if result.status == "accepted" else status.HTTP_200_OK

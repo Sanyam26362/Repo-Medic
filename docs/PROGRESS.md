@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 5 Slice 5.3 Complete — Ready for Phase 5 Slice 5.4**
+**Phase 5 Complete — All Exit Gates Verified — Ready for Phase 6 Slice 6.1**
 
 - Last updated: `2026-12-26`
-- Branch: `phase-5/worker-pr-wiring-and-auth-fetch` (uncommitted Phase 5 Slice 5.3)
+- Branch: `phase-5/github-webhooks-and-pr-tracking` (uncommitted Phase 5 Slice 5.4)
 
 ---
 
@@ -201,6 +201,16 @@
 - [x] Wired optional `github_client` and `pr_dry_run` into `handle_agent_message` (`apps/api/src/repomedic/modules/agent/worker_handler.py`) and `apps/workers/agent_worker.py`: preserves full Phase 3/4 compatibility when unconfigured; resumes `VERIFYING` runs with a verified `Patch` straight to PR creation (0 LLM/Docker calls); invokes `create_pr_for_verified_run` strictly outside DB transactions; skips gracefully to `VERIFYING` when `installation_id is None` and `not pr_dry_run`; XACKs strictly after final DB commit; fixed cross-module circular imports via `TYPE_CHECKING` and lazy `create_pr_for_verified_run` import
 - [x] Added offline unit tests (`apps/api/tests/test_worker_pr_and_auth_fetch_unit.py`, 5 tests) and live Docker/Postgres/Redis E2E tests (`apps/api/tests/test_phase5_e2e_pr_pipeline_integration.py`, 3 tests: full `QUEUED -> PR_CREATED` flow with real `DockerSandboxAdapter`, crash-recovery `VERIFYING` resume with 0 LLM/sandbox calls + 0-call redelivery, and missing `installation_id` graceful fallback)
 
+### Part 22 — Phase 5.4 Webhook Base-SHA Resolution, PR & Check-Run Tracking & Phase 5 Exit Gates
+- [x] Added shared `build_optional_github_client(settings)` to `apps/api/src/repomedic/modules/github/client.py` (exported from `modules/github/__init__.py`) and reused it in `apps/api/src/repomedic/main.py`, `apps/workers/indexer_worker.py`, and `apps/workers/agent_worker.py` (keeping `_build_optional_github_client` aliases in both workers)
+- [x] Updated `create_app(settings=None, *, github_client=None)` in `apps/api/src/repomedic/main.py` to populate `application.state.github_client` and close ONLY app-owned `HttpxGitHubClient` instances in lifespan `finally` (never closing caller-injected clients)
+- [x] Added `process_github_webhook` and backwards-compatible `resolved_commit_sha` param on `ingest_github_webhook` in `apps/api/src/repomedic/modules/github/service.py`: resolves missing `commit_sha` via `get_branch_head_sha` strictly outside DB transactions (skipping lookup on duplicate `delivery_id`; raising `GitHubError` without inserting `webhook_deliveries` so `router.py` returns HTTP `502` for clean retries); atomically backfills `repo.installation_id` from `payload["installation"]["id"]` when unset
+- [x] Added atomic `ON CONFLICT (delivery_id) DO NOTHING` + `FOR UPDATE` tracking for `pull_request` (`synchronize`, `closed` merged/unmerged, `reopened`), `check_run` (`completed`), and `check_suite` (`completed`, matching `pull_requests` list or `head_branch`) emitting `github.pr_synchronized`, `github.pr_closed`, `github.pr_reopened`, `github.pr_merged`, `github.pr_checks_failed`, and `github.pr_checks_passed` while keeping `WebhookIngestionResponse` unchanged
+- [x] Updated `apps/api/src/repomedic/modules/github/router.py` to invoke `process_github_webhook` after strict pre-DB header/fail-closed/HMAC/JSON checks and map `GitHubError` to HTTP `502 Bad Gateway`
+- [x] Added `PullRequestResponse` (`from_attributes=True`) in `apps/api/src/repomedic/modules/github/schemas.py` and read-only `GET /api/runs/{run_id}/pull-request` (`200`/`404`) in `apps/api/src/repomedic/modules/runs/router.py` without altering `RunResponse` or existing routes
+- [x] Extended `apps/api/tests/test_github_webhook_unit.py` (OpenAPI route check + `502` mapping + response contract check) and added live Postgres/Redis integration suite `apps/api/tests/test_github_webhooks_phase5_integration.py` (2 tests covering real-format `issues.opened` SHA lookup, `installation_id` backfill, `502` retry recovery, duplicate suppression, full `pull_request` lifecycle, `check_run`/`check_suite` tracking, invalid HMAC `401`, untracked PR `ignored`, and `GET /api/runs/{run_id}/pull-request` `200`/`404`)
+- [x] **Phase 5 Exit Gates Verified:** Invalid HMAC signatures rejected with `401` before DB/GitHub calls; duplicate delivery IDs processed once across `issues`, `pull_request`, and `check_run`/`check_suite`; full `QUEUED -> PR_CREATED` E2E pipeline produces a clean branch + PR referencing exact pinned `commit_sha` and complete Fail-to-Pass/Pass-to-Pass/confidence/cost evidence; PR lifecycle and check-run statuses tracked cleanly; `521 passed` across full live Postgres + Redis + Docker suite with zero leaks
+
 ---
 
 ## Files Created / Modified
@@ -265,6 +275,9 @@
   - Phase 5.3:
     - Modified: `src/repomedic/modules/indexing/snapshot_store.py`, `src/repomedic/modules/indexing/indexer.py`, `src/repomedic/modules/indexing/worker_handler.py`, `apps/workers/indexer_worker.py`, `src/repomedic/modules/agent/worker_handler.py`, `apps/workers/agent_worker.py`
     - Created: `tests/test_worker_pr_and_auth_fetch_unit.py`, `tests/test_phase5_e2e_pr_pipeline_integration.py`
+  - Phase 5.4:
+    - Modified: `src/repomedic/modules/github/client.py`, `src/repomedic/modules/github/__init__.py`, `src/repomedic/modules/github/schemas.py`, `src/repomedic/modules/github/service.py`, `src/repomedic/modules/github/router.py`, `src/repomedic/main.py`, `src/repomedic/modules/runs/router.py`, `apps/workers/indexer_worker.py`, `apps/workers/agent_worker.py`, `tests/test_github_webhook_unit.py`
+    - Created: `tests/test_github_webhooks_phase5_integration.py`
 - **Workers (`apps/workers/`):** `Dockerfile`, `indexer_worker.py`, `agent_worker.py`
 - **Frontend (`apps/web/`):** Next.js 16 scaffold (`package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`)
 - **Infra (`infra/`):** `postgres/init.sql`, `sandbox/Dockerfile.python-base`
@@ -272,6 +285,22 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 5.4 Webhook SHA Resolution, PR/Check Tracking & Phase 5 Exit Gate (`apps/api`, Docker Engine `29.8.0`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `docker compose config --quiet` | `0` | Valid |
+| `docker compose --profile workers config --quiet` | `0` | Valid |
+| `.\.venv\Scripts\alembic.exe check` | `0` | `No new upgrade operations detected.` |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 98 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\pytest.exe -v tests/test_github_webhook_unit.py tests/test_api_and_webhooks_integration.py tests/test_github_webhooks_phase5_integration.py` | `0` | `20 passed in 2.36s` |
+| `.\.venv\Scripts\pytest.exe -q -m "not integration"` | `0` | `436 passed, 85 deselected in 7.64s` |
+| `.\.venv\Scripts\pytest.exe -q` | `0` | `521 passed in 95.07s (0:01:35)` |
+| `docker ps -a --filter label=repomedic.sandbox=true --format "{{.ID}} {{.Status}}"` | `0` | Empty (zero leaked sandbox containers) |
+
+- Live cleanup check verified `0` stray DB rows across all 13 public tables (`DB_TABLES= 13 DB_NONZERO= {}`), `0` stray Redis keys (`REDIS_KEYS= 0 []`), and zero CRLF files (`CRLF_FILES=`) across all 11 created/modified Slice 5.4 files.
 
 ### Phase 5.3 Worker PR Pipeline Wiring & Auth Snapshot Fetch (`apps/api`, Docker Engine `29.8.0`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |
@@ -580,7 +609,7 @@
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 5 — GitHub Integration & Evidence-Backed PR Pipeline (Slice 5.4)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
+Begin **Phase 6 — Real-Time Observability & Next.js Dashboard (Slice 6.1)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
 
-1. Add webhook base-SHA resolution via `GitHubClient.get_branch_head_sha` when webhooks omit `commit_sha`, plus PR status webhook tracking (`pull_request` opened/closed/merged, `check_run` completed) updating `pull_requests` and recording `run_events`.
-2. Complete Phase 5 exit gate verification (invalid HMAC `401`, duplicate delivery ID idempotency, end-to-end PR evidence & status tracking).
+1. Implement FastAPI native SSE streaming (`EventSourceResponse` on `GET /api/runs/{run_id}/events` with `Last-Event-ID` PostgreSQL replay + Redis Pub/Sub live tailing + `seq` deduplication + keepalives).
+2. Regenerate TypeScript OpenAPI types (`npm run gen:api`) and build the 4 thin Next.js 16 dashboard views (`/repos`, `/runs`, `/runs/[id]` live trace + diff/verification inspector, `/evals`).

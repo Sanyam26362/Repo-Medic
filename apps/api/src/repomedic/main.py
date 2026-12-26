@@ -23,6 +23,11 @@ from repomedic.core.db import (
 from repomedic.core.logging import CorrelationIdMiddleware, configure_logging, get_logger
 from repomedic.core.redis import check_redis_health, create_redis_client
 from repomedic.core.telemetry import setup_telemetry
+from repomedic.modules.github import (
+    GitHubClient,
+    HttpxGitHubClient,
+    build_optional_github_client,
+)
 from repomedic.modules.github.router import router as github_webhook_router
 from repomedic.modules.repos.router import router as repos_router
 from repomedic.modules.runs.router import router as runs_router
@@ -51,7 +56,11 @@ class ReadyResponse(BaseModel):
     components: ReadinessComponents
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    github_client: GitHubClient | None = None,
+) -> FastAPI:
     """Create and configure the RepoMedic FastAPI application."""
     resolved_settings = settings or get_settings()
 
@@ -70,16 +79,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         engine = create_db_engine(resolved_settings.app.database_url)
         session_factory = create_session_factory(engine)
         redis_client = create_redis_client(resolved_settings.app.redis_url)
+        owned_github_client: HttpxGitHubClient | None = None
+        if github_client is None:
+            owned_github_client = build_optional_github_client(resolved_settings.app)
+            resolved_github_client: GitHubClient | None = owned_github_client
+        else:
+            resolved_github_client = github_client
 
         application.state.settings = resolved_settings
         application.state.db_engine = engine
         application.state.session_factory = session_factory
         application.state.redis_client = redis_client
+        application.state.github_client = resolved_github_client
 
-        logger.info("api_startup", env=resolved_settings.app.app_env, version=__version__)
+        logger.info(
+            "api_startup",
+            env=resolved_settings.app.app_env,
+            version=__version__,
+            github_app_configured=resolved_github_client is not None,
+        )
         try:
             yield
         finally:
+            if owned_github_client is not None:
+                await owned_github_client.aclose()
             await redis_client.aclose()
             await engine.dispose()
             logger.info("api_shutdown")
@@ -91,6 +114,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     application.state.settings = resolved_settings
+    application.state.github_client = github_client
 
     application.add_middleware(
         CORSMiddleware,

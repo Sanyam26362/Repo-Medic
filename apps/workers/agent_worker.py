@@ -13,7 +13,7 @@ from pathlib import Path
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from repomedic.core.config import AppSettings, get_settings
+from repomedic.core.config import get_settings
 from repomedic.core.db import check_postgres_health, create_db_engine, create_session_factory
 from repomedic.core.logging import configure_logging, get_logger
 from repomedic.core.redis import check_redis_health, create_redis_client
@@ -33,7 +33,11 @@ from repomedic.modules.agent import (
     build_llm_provider,
     handle_agent_message,
 )
-from repomedic.modules.github import GitHubClient, HttpxGitHubClient, build_github_client
+from repomedic.modules.github import (
+    GitHubClient,
+    HttpxGitHubClient,
+    build_optional_github_client,
+)
 from repomedic.modules.indexing import (
     EmbeddingProvider,
     GeminiEmbeddingProvider,
@@ -66,21 +70,7 @@ def _build_embedding_provider() -> EmbeddingProvider:
     return HashEmbeddingProvider()
 
 
-def _build_optional_github_client(app_settings: AppSettings) -> HttpxGitHubClient | None:
-    has_app_id = app_settings.github_app_id is not None
-    has_key = bool(
-        (
-            app_settings.github_app_private_key_pem
-            and app_settings.github_app_private_key_pem.strip()
-        )
-        or (
-            app_settings.github_app_private_key_path
-            and app_settings.github_app_private_key_path.strip()
-        )
-    )
-    if not has_app_id or not has_key:
-        return None
-    return build_github_client(app_settings)
+_build_optional_github_client = build_optional_github_client
 
 
 async def process_message(

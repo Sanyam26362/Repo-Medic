@@ -23,6 +23,7 @@ from repomedic.modules.github.client import (
     GitHubTreeEntry,
     HttpxGitHubClient,
     build_github_client,
+    build_optional_github_client,
 )
 from repomedic.modules.github.errors import (
     GitHubAPIError,
@@ -84,6 +85,7 @@ __all__ = [
     "build_branch_name",
     "build_commit_message",
     "build_github_client",
+    "build_optional_github_client",
     "build_pr_body",
     "build_pr_title",
     "create_pr_for_verified_run",
