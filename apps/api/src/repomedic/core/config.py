@@ -8,6 +8,7 @@ Neither settings object may ever be injected into untrusted sandbox containers.
 
 from __future__ import annotations
 
+from decimal import Decimal
 from functools import lru_cache
 from typing import Literal
 
@@ -77,6 +78,32 @@ class AppSettings(BaseSettings):
     xai_model: str = Field(
         default="grok-3-mini",
         description="Default xAI Grok model identifier for fallback reasoning (ADR-0002).",
+    )
+    max_agent_steps: int = Field(
+        default=15,
+        ge=1,
+        description="Default maximum steps allowed per autonomous agent run (SPEC.md §4).",
+    )
+    max_issue_tokens: int | None = Field(
+        default=120_000,
+        ge=1,
+        description="Default maximum cumulative LLM tokens allowed per run.",
+    )
+    max_issue_budget_usd: Decimal = Field(
+        default=Decimal("1.0000"),
+        ge=Decimal("0"),
+        description="Default hard USD cost ceiling per run.",
+    )
+    agent_timeout_seconds: float = Field(
+        default=300.0,
+        gt=0.0,
+        description="Default wall-clock timeout in seconds per agent run.",
+    )
+    min_confidence_score: float = Field(
+        default=0.70,
+        ge=0.0,
+        le=1.0,
+        description="Default minimum confidence score required to pass the Confidence Gate.",
     )
 
 

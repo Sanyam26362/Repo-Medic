@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 3 Slice 3.2 Complete — Ready for Phase 3 Slice 3.3**
+**Phase 3 Slice 3.3 Complete — Ready for Phase 3 Slice 3.4**
 
 - Last updated: `2026-12-26`
-- Branch: `phase-3/llm-provider-and-cost-accounting` (base commit: `966b551 feat(agent): add 8 controlled Pydantic tool contracts, framing, patch validator, and ToolRegistry`; uncommitted Phase 3 Slice 3.2)
+- Branch: `phase-3/guardrails-and-confidence-gate` (base commit: `2f2667c feat(agent): add Gemini/Grok LLMProvider abstraction, fallback chain, and Decimal cost ledger`; uncommitted Phase 3 Slice 3.3)
 
 ---
 
@@ -127,6 +127,13 @@
 - [x] Exported new public symbols from `apps/api/src/repomedic/modules/agent/__init__.py`
 - [x] Added offline unit tests (`apps/api/tests/test_llm_providers.py`, 12 tests using `httpx.MockTransport` — zero live API calls)
 
+### Part 14 — Phase 3.3 Deterministic Guardrail Engine & Root-Cause Confidence Gate
+- [x] `apps/api/src/repomedic/core/config.py` (`AppSettings` only; `SandboxSettings` untouched): added `max_agent_steps` (`15`), `max_issue_tokens` (`120_000`), `max_issue_budget_usd` (`Decimal("1.0000")`), `agent_timeout_seconds` (`300.0`), and `min_confidence_score` (`0.70`)
+- [x] `apps/api/src/repomedic/modules/agent/guardrails.py`: typed `GuardrailViolationError` hierarchy (`BudgetExceededError` -> `BUDGET_EXCEEDED`, `RunTimedOutError` -> `TIMED_OUT`, `DuplicateToolCallLoopError` -> `FAILED`), strict frozen `GuardrailConfig`, `DuplicateToolCallDetector` keyed by `(tool_name, args_hash, workspace_version)`, and `GuardrailTracker` with injectable monotonic clock, `check_timeout`, `check_budget`, `consume_step`, `record_llm_usage` (enforcing token/USD ceilings without spurious step overrun on the final allowed step), `check_and_record_tool_call`, and JSON-serializable `snapshot()`
+- [x] `apps/api/src/repomedic/modules/agent/confidence.py`: `ConfidenceAssessmentParseError`, strict frozen Pydantic v2 `EvidenceRef`, `RootCauseAssessment` (rejecting NaN/inf, compatible with both `sanitize_schema_for_gemini` and Grok strict `json_schema`), `ConfidenceGateConfig`, `ConfidenceGateDecision` (`to_run_confidence_payload()`), `parse_root_cause_assessment` (plain & ```` ```json ```` fenced JSON), and fail-closed `evaluate_confidence_gate` collecting all rejection reasons (score threshold, `evidence_refs`, `affected_files`, `reproduction_plan`, protected-path checks via `is_protected_path`, traversal checks, and file-existence checks against `snapshot_root`)
+- [x] Exported new public symbols from `apps/api/src/repomedic/modules/agent/__init__.py`
+- [x] Added offline unit tests (`apps/api/tests/test_agent_guardrails.py`, 9 tests using injected fake clock — zero sleeps, zero live calls)
+
 ---
 
 ## Files Created / Modified
@@ -167,6 +174,9 @@
   - Phase 3.2:
     - Modified: `src/repomedic/core/config.py`, `src/repomedic/modules/agent/__init__.py`
     - Created: `src/repomedic/modules/agent/pricing.py`, `src/repomedic/modules/agent/llm.py`, `tests/test_llm_providers.py`
+  - Phase 3.3:
+    - Modified: `src/repomedic/core/config.py`, `src/repomedic/modules/agent/__init__.py`
+    - Created: `src/repomedic/modules/agent/guardrails.py`, `src/repomedic/modules/agent/confidence.py`, `tests/test_agent_guardrails.py`
 - **Workers (`apps/workers/`):** `Dockerfile`, `indexer_worker.py`, `agent_worker.py`
 - **Frontend (`apps/web/`):** Next.js 16 scaffold (`package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`)
 - **Infra (`infra/`):** `postgres/init.sql`, `sandbox/Dockerfile.python-base`
@@ -174,6 +184,15 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 3.3 Backend (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 72 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\pytest.exe -v -m "not integration"` | `0` | `277 passed, 48 deselected in 6.47s` |
+| `.\.venv\Scripts\pytest.exe -v` | `0` | `325 passed in 26.73s` |
 
 ### Phase 3.2 Backend (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |
@@ -363,7 +382,7 @@
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 3 — Slice 3.3: Guardrails & Root-Cause Confidence Gate** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
+Begin **Phase 3 — Slice 3.4: Bounded Agent Orchestrator & Worker Wiring** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
 
-1. Implement deterministic guardrails under `apps/api/src/repomedic/modules/agent/`: `max_steps = 15`, hard token & USD budget enforcement (using `CostLedger` / `LLMUsage`), wall-clock timeout, duplicate tool-call loop detector (using `canonical_args_hash`), and structured Pydantic Root-Cause Confidence Gate (`root_cause`, `evidence_refs`, `affected_files`, `confidence_score`, `reproduction_plan`) controlling `ToolExecutionContext.confidence_gate_passed` and clean transitions to `BUDGET_EXCEEDED`, `TIMED_OUT`, and `LOW_CONFIDENCE`.
-2. Follow with Slice 3.4: bounded `AgentOrchestrator` loop, `run_steps`/`run_events` persistence, and `apps/workers/agent_worker.py` wiring.
+1. Implement the bounded `AgentOrchestrator` driving the explicit Postgres state machine (`RETRIEVING -> DIAGNOSING -> PATCHING -> VERIFYING`, plus clean terminal transitions to `BUDGET_EXCEEDED`, `TIMED_OUT`, `LOW_CONFIDENCE`, and `FAILED`), enforcing `GuardrailTracker` + `evaluate_confidence_gate` + `ToolRegistry` (with `MockSandboxAdapter` prior to Phase 4), persisting `run_steps` (including `args_hash`, `input_tokens`, `output_tokens`, `cost_usd`, `duration_ms`) and `run_events`, and wiring `apps/workers/agent_worker.py`.
+2. Verify all Phase 3 exit gates end-to-end (duplicate loop early stop, budget overrun -> `BUDGET_EXCEEDED`, timeout -> `TIMED_OUT`, low confidence -> `LOW_CONFIDENCE` without patching, and `<untrusted_data>` framing).
