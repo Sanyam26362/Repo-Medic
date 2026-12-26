@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 6 In Progress — Slice 6.3 Complete — Ready for Phase 6 Slice 6.4**
+**Phase 6 Complete — All Exit Gates Verified — Ready for Phase 7 Slice 7.1**
 
 - Last updated: `2026-12-26`
-- Branch: `phase-6/web-repos-and-runs-views` (uncommitted Phase 6 Slice 6.3)
+- Branch: `phase-6/web-live-trace-diff-and-evals` (uncommitted Phase 6 Slice 6.4)
 
 ---
 
@@ -234,6 +234,14 @@
 - [x] Implemented Repositories & Commit-Pinned Snapshots view (`apps/web/src/components/repos-view.tsx`, `apps/web/src/app/repos/page.tsx`): repository cards with `owner/name`, `default_branch`, `test_command`, `installation_id` (or webhook backfill indicator), protected-path badges, `/runs?repository_id=<id>` link, collapsible "Register Repository" form (`useMutation(createRepository)` with positive-integer `installation_id` validation, `ApiError.detail` surfacing on `409`/`422`, query invalidation + reset), and lazy-fetched expandable Snapshots panel (`listRepoSnapshots` with `SnapshotStatus` filter)
 - [x] Implemented Runs Queue view (`apps/web/src/components/runs-view.tsx`, Server Component `apps/web/src/app/runs/page.tsx` wrapping `<RunsView />` in `<Suspense>` for `cacheComponents: true`): reads initial `repository_id`/`state` query params via `useSearchParams()`, polls `listRuns` every `5_000`ms alongside `listRepositories` name lookup, filter toolbar, Refresh, Previous/Next pagination, steps/tokens/cost meters, timestamps, and links to `/runs/${run.id}`
 
+### Part 26 — Phase 6.4 Live Run Trace (`/runs/[id]`), Diff & Verification Inspector, Benchmark Dashboard (`/evals`) & Phase 6 Exit Gates
+- [x] Implemented `apps/web/src/lib/use-run-events-stream.ts`: native `EventSource` hook registering `addEventListener` for all 13 RepoMedic named SSE event types plus `onmessage` fallback, merging initial + live events in a `seq`-deduplicated ascending map, tracking connection state (`connecting`/`live`/`reconnecting`/`closed`) and `lastSeq`, invalidating run TanStack Query keys on each event, and closing `EventSource` on unmount
+- [x] Implemented Diff & Verification Inspector (`apps/web/src/components/diff-verification-panel.tsx`): patch attempt switcher, changed files + `diff_sha256`, static pre-flight validation + protected-path violations, line-by-line monospace unified diff viewer rendered strictly as React text nodes (zero `dangerouslySetInnerHTML`), and Fail-to-Pass / Pass-to-Pass verdict badges + `repro_base`/`repro_patched`/`regression` stage cards with collapsible `stdout_tail`/`stderr_tail`
+- [x] Implemented Live Run Trace & Detail view (`apps/web/src/components/run-detail-view.tsx`, `<Suspense>`-wrapped `apps/web/src/app/runs/[id]/page.tsx`): header with safe `http(s):` external links + live SSE status pill, 7-stage explicit state-machine stepper + terminal failure banner, Budget & Cost Meter, runtime-typed Root-Cause Confidence Gate card, Tracked PR card, and two tabs (Live Run Trace steps + live event feed with order toggle, and Diff & Verification Inspector)
+- [x] Implemented Benchmark Dashboard (`apps/web/src/components/evals-view.tsx`, `apps/web/src/app/evals/page.tsx`): wired to `listEvalRuns` with dataset & `RetrievalMode` filters, pure Tailwind 3-way `Recall@5` ablation bars, summary metric cards safely parsed via runtime type guards, evaluation runs table with expandable raw JSON metrics, and honest empty state (zero fake metrics)
+- [x] Wrapped `<Sidebar />` nav's `usePathname()` inside `<Suspense>` (`apps/web/src/components/sidebar.tsx`) so Next.js 16 `cacheComponents: true` cleanly prerenders dynamic route `/runs/[id]` (`◐ /runs/[id]`)
+- [x] **Phase 6 Exit Gates Verified:** Zero DB/ORM/Redis/webhook/LLM imports and zero `dangerouslySetInnerHTML` inside `apps/web/src`; reconnecting SSE with `Last-Event-ID` verified live with zero gaps/duplicates; frontend `typecheck`, `lint`, and `build` pass with zero warnings; backend `alembic check`, `ruff`, `mypy --strict`, offline `pytest`, and Phase 6 SSE/observability tests all pass with clean DB/Redis/Docker state
+
 ---
 
 ## Files Created / Modified
@@ -312,11 +320,27 @@
   - Phase 0 scaffold: `package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`
   - Phase 6.2: `src/lib/api-types.generated.ts`, updated `src/lib/api.ts`
   - Phase 6.3: created `src/lib/format.ts`, `src/components/status-badge.tsx`, `src/components/overview-metrics.tsx`, `src/components/repos-view.tsx`, `src/components/runs-view.tsx`; modified `src/components/sidebar.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`
+  - Phase 6.4: created `src/lib/use-run-events-stream.ts`, `src/components/diff-verification-panel.tsx`, `src/components/run-detail-view.tsx`, `src/components/evals-view.tsx`, `src/app/runs/[id]/page.tsx`; modified `src/app/evals/page.tsx`, `src/components/sidebar.tsx`
 - **Infra (`infra/`):** `postgres/init.sql`, `sandbox/Dockerfile.python-base`
 
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 6.4 Live Run Trace, Diff & Verification Inspector, `/evals` & Phase 6 Exit Gates (`apps/web` & `apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `docker compose config --quiet` | `0` | Valid |
+| `docker compose --profile workers config --quiet` | `0` | Valid |
+| `npm run typecheck` (`apps/web`) | `0` | `tsc --noEmit` passed |
+| `npm run lint` (`apps/web`) | `0` | `eslint` passed |
+| `npm run build` (`apps/web`) | `0` | Next.js `16.5.3` (Turbopack) built 8/8 routes (`/`, `/_not-found`, `/evals`, `/repos`, `/runs`, `◐ /runs/[id]`) with zero warnings |
+| `.\.venv\Scripts\alembic.exe check` | `0` | `No new upgrade operations detected.` |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 106 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\pytest.exe -q -m "not integration"` | `0` | `476 passed, 88 deselected in 11.02s` |
+| `.\.venv\Scripts\pytest.exe -v tests/test_run_events_sse_unit.py tests/test_run_events_sse_integration.py tests/test_observability_api_unit.py tests/test_observability_api_integration.py` | `0` | `43 passed in 3.43s` |
 
 ### Phase 6.3 Overview, `/repos`, and `/runs` Views (`apps/web`, Node v24.8.0 / Next.js `16.5.3`)
 | Command | Exit Code | Result |
@@ -679,7 +703,7 @@
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 6 — Real-Time Observability & Next.js Dashboard (Slice 6.4)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), and [`adr/0003-sse-streaming-and-observability-api.md`](adr/0003-sse-streaming-and-observability-api.md)):
+Begin **Phase 7 — Security Hardening, Failure Testing & Reliability Drills (Slice 7.1)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
 
-1. Build the **Live Run Trace & Diff/Verification Inspector (`/runs/[id]`)** wired to `GET /api/runs/{run_id}/events/stream` (`EventSource` with `Last-Event-ID` reconnect behavior), `steps`, `patches`, `issue`, and `pull-request`.
-2. Build the **Benchmark Dashboard (`/evals`)** wired to `GET /api/evals` and `GET /api/evals/{eval_run_id}`, and verify all Phase 6 Exit Gates.
+1. Build the adversarial prompt-injection test suite (malicious issue bodies, READMEs, code comments, and tool outputs verifying `<untrusted_data>` isolation and guardrail enforcement).
+2. Follow with container breakout / fork-bomb / memory-exhaustion / symlink-escape / secret-leak security tests, worker crash-recovery (`XAUTOCLAIM`) drills, rate limits, alert hooks, and OpenTelemetry trace export verification.
