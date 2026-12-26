@@ -46,6 +46,10 @@ class AppSettings(BaseSettings):
     otel_enabled: bool = False
     otel_service_name: str = "repomedic-api"
     readiness_timeout_seconds: float = 3.0
+    github_webhook_secret: str | None = Field(
+        default=None,
+        description="HMAC-SHA256 shared secret for verifying X-Hub-Signature-256 on webhooks.",
+    )
 
 
 class SandboxSettings(BaseSettings):

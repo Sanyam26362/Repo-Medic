@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 1 In Progress — Slice 1.3 Complete (Transactional Outbox & Redis Streams Backbone)**
+**Phase 1 Complete — Ready for Phase 2 (Repository Intelligence & Hybrid Retrieval)**
 
 - Last updated: `2026-12-26`
-- Branch: `phase-1/outbox-and-streams` (base commit: `63ede34 feat(runs): implement explicit PostgreSQL run state machine and event log`)
+- Branch: `phase-1/rest-and-webhook-stub` (base commit: `3bed905 feat(events): add transactional outbox relay and Redis Streams worker backbone`)
 
 ---
 
@@ -65,6 +65,14 @@
 - [x] Wired `apps/workers/indexer_worker.py` (`repomedic.indexing`, `indexer-workers`) and `apps/workers/agent_worker.py` (`repomedic.runs`, `agent-workers`) preserving `--check` and adding `--once` / `--consumer`
 - [x] Offline unit tests (`apps/api/tests/test_outbox_and_streams.py`) and live PostgreSQL 16 + Redis 7 integration tests (`apps/api/tests/test_outbox_and_streams_integration.py`) covering atomicity/rollback, relay → stream → worker → `run_events` + `XACK`, retry backoff & recovery, `XAUTOCLAIM` crash recovery, and DLQ dead-lettering
 
+### Part 6 — Phase 1.4 Basic Repos/Runs REST Endpoints & Idempotent Webhook Ingestion Stub
+- [x] Wired `application.state.session_factory` in FastAPI lifespan (`apps/api/src/repomedic/main.py`) and added `get_db_session` dependency (`apps/api/src/repomedic/core/db.py`); added `github_webhook_secret` to `AppSettings` (`apps/api/src/repomedic/core/config.py`) without altering `/healthz`, `/readyz`, or `SandboxSettings`
+- [x] Repositories REST routes (`apps/api/src/repomedic/modules/repos/{schemas,router}.py`): `POST /api/repos` (`201`/`409`), `GET /api/repos`, `GET /api/repos/{repo_id}` (`200`/`404`)
+- [x] Runs REST routes (`apps/api/src/repomedic/modules/runs/{schemas,router}.py`): `GET /api/runs` (filterable by `repository_id`, `state`), `GET /api/runs/{run_id}` (`200`/`404`), `GET /api/runs/{run_id}/events` (`after_seq`, `ORDER BY seq ASC`, `404` on unknown run)
+- [x] GitHub webhook ingestion stub (`apps/api/src/repomedic/modules/github/{schemas,service,router}.py`): header validation (`400`), production fail-closed (`503`), constant-time HMAC-SHA256 verification (`401`) *before* DB access, atomic `ON CONFLICT (delivery_id) DO NOTHING` deduplication (`200 duplicate`), single-tx `issues` upsert + `QUEUED` run + `run.queued` event + `repomedic.indexing` outbox row (`202 accepted`), and clean `200 ignored` audit logging
+- [x] Offline unit tests (`apps/api/tests/test_github_webhook_unit.py`) and live PostgreSQL + Redis integration tests (`apps/api/tests/test_api_and_webhooks_integration.py`, including full webhook → relay → stream → worker → `run_events` `seq=1,2` smoke test)
+- [x] **Phase 1 Exit Gates Verified:** Alembic upgrade/downgrade/upgrade passed on Postgres 16 + `pgvector`; 121-pair state machine matrix & concurrency tests passed; outbox atomicity, retry backoff, `XAUTOCLAIM` recovery, DLQ, and webhook `delivery_id` deduplication all passed against live Postgres + Redis
+
 ---
 
 ## Files Created / Modified
@@ -82,6 +90,9 @@
   - Phase 1.3:
     - Modified: `docker-compose.yml`, `src/repomedic/modules/runs/__init__.py`, `apps/workers/indexer_worker.py`, `apps/workers/agent_worker.py`
     - Created: `src/repomedic/core/streams.py`, `src/repomedic/modules/runs/outbox.py`, `src/repomedic/modules/runs/worker_consumer.py`, `tests/test_outbox_and_streams.py`, `tests/test_outbox_and_streams_integration.py`
+  - Phase 1.4:
+    - Modified: `src/repomedic/core/config.py`, `src/repomedic/core/db.py`, `src/repomedic/main.py`
+    - Created: `src/repomedic/modules/repos/schemas.py`, `src/repomedic/modules/repos/router.py`, `src/repomedic/modules/runs/schemas.py`, `src/repomedic/modules/runs/router.py`, `src/repomedic/modules/github/schemas.py`, `src/repomedic/modules/github/service.py`, `src/repomedic/modules/github/router.py`, `tests/test_github_webhook_unit.py`, `tests/test_api_and_webhooks_integration.py`
 - **Workers (`apps/workers/`):** `Dockerfile`, `indexer_worker.py`, `agent_worker.py`
 - **Frontend (`apps/web/`):** Next.js 16 scaffold (`package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`)
 - **Infra (`infra/`):** `postgres/init.sql`, `sandbox/Dockerfile.python-base`
@@ -89,6 +100,17 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 1.4 Backend (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 45 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\pytest.exe -v -m "not integration"` | `0` | `151 passed, 29 deselected in 1.84s` |
+| `.\.venv\Scripts\pytest.exe -v` (live Postgres + Redis) | `0` | `180 passed in 3.47s` |
+
+- Live cleanup check verified `0` stray DB rows (`repos=0, issues=0, deliveries=0, runs=0, run_events=0, outbox_events=0`) and `0` stray Redis keys (`KEYS *` empty).
 
 ### Phase 1.3 Backend, Workers & Compose (`DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |
@@ -169,10 +191,10 @@
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 1.4 — Basic Repos/Runs REST Endpoints & Idempotent Webhook Ingestion Stub** (see [`PHASES.md`](PHASES.md) and [`ARCHITECTURE.md`](ARCHITECTURE.md) §5):
+Begin **Phase 2 — Repository Intelligence & Hybrid Retrieval** (see [`PHASES.md`](PHASES.md) and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
 
-1. Ensure PostgreSQL 16 + `pgvector` (`localhost:5435`) and Redis 7 (`localhost:6381`) are reachable.
-2. Add Pydantic v2 request/response schemas and FastAPI routes for basic `repositories` and `runs` inspection (plus `run_events` listing) while preserving `/healthz` and `/readyz`.
-3. Implement the stub `POST /webhooks/github` ingestion endpoint enforcing `delivery_id` idempotency (`ON CONFLICT (delivery_id) DO NOTHING` → `200` on duplicate) and atomically inserting `webhook_deliveries`, `issues`, `runs` (`QUEUED`), and `outbox_events` inside one PostgreSQL transaction.
-4. Add unit & live integration tests covering CRUD/inspection routes, duplicate `delivery_id` deduplication, and atomic webhook → outbox persistence.
-5. Run `ruff`, `mypy`, `pytest` (offline and live integration), and update `docs/PROGRESS.md`.
+1. Add `code_chunks` and `code_symbols` SQLAlchemy models + Alembic migration (pinning embedding vector dimension via config/ADR) with `pgvector` index and PostgreSQL `tsvector` GIN index.
+2. Implement commit-pinned snapshot fetching/storage (strictly read-only, never executing target repository code).
+3. Implement Tree-sitter AST chunking (`tree-sitter-python`) and symbol/reference extraction.
+4. Implement embedding pipeline + hybrid retrieval service with **Reciprocal Rank Fusion (RRF)** (`vector`, `lexical`, `hybrid` modes) strictly isolated by `commit_sha`.
+5. Add unit & integration tests validating idempotent re-indexing, deterministic `commit_sha` isolation, AST chunk boundaries, symbol/reference lookup, and RRF ranking.

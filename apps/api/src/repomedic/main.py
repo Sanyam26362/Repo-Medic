@@ -14,10 +14,18 @@ from pydantic import BaseModel
 
 from repomedic import __version__
 from repomedic.core.config import Settings, get_settings
-from repomedic.core.db import ComponentHealth, check_postgres_health, create_db_engine
+from repomedic.core.db import (
+    ComponentHealth,
+    check_postgres_health,
+    create_db_engine,
+    create_session_factory,
+)
 from repomedic.core.logging import CorrelationIdMiddleware, configure_logging, get_logger
 from repomedic.core.redis import check_redis_health, create_redis_client
 from repomedic.core.telemetry import setup_telemetry
+from repomedic.modules.github.router import router as github_webhook_router
+from repomedic.modules.repos.router import router as repos_router
+from repomedic.modules.runs.router import router as runs_router
 
 
 class HealthResponse(BaseModel):
@@ -60,10 +68,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         logger = get_logger(__name__)
 
         engine = create_db_engine(resolved_settings.app.database_url)
+        session_factory = create_session_factory(engine)
         redis_client = create_redis_client(resolved_settings.app.redis_url)
 
         application.state.settings = resolved_settings
         application.state.db_engine = engine
+        application.state.session_factory = session_factory
         application.state.redis_client = redis_client
 
         logger.info("api_startup", env=resolved_settings.app.app_env, version=__version__)
@@ -80,6 +90,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         description="Autonomous Issue-to-PR engineering backend (modular monolith).",
         lifespan=lifespan,
     )
+    application.state.settings = resolved_settings
 
     application.add_middleware(
         CORSMiddleware,
@@ -90,6 +101,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         expose_headers=["X-Request-ID"],
     )
     application.add_middleware(CorrelationIdMiddleware)
+    application.include_router(repos_router)
+    application.include_router(runs_router)
+    application.include_router(github_webhook_router)
 
     @application.get("/healthz", response_model=HealthResponse, tags=["health"])
     async def healthz() -> HealthResponse:
