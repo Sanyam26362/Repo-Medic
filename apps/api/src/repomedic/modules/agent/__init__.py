@@ -38,6 +38,11 @@ from repomedic.modules.agent.llm import (
     build_llm_provider,
     sanitize_schema_for_gemini,
 )
+from repomedic.modules.agent.orchestrator import (
+    AgentOrchestrator,
+    OrchestratorResult,
+    build_initial_messages,
+)
 from repomedic.modules.agent.patching import (
     MAX_PATCH_BYTES,
     MAX_PATCH_FILES,
@@ -114,6 +119,7 @@ from repomedic.modules.agent.schemas import (
     TestStage,
     ToolName,
 )
+from repomedic.modules.agent.worker_handler import handle_agent_message
 
 __all__ = [
     "COST_QUANTUM",
@@ -126,6 +132,7 @@ __all__ = [
     "MAX_PATCH_BYTES",
     "MAX_PATCH_FILES",
     "ZERO_COST_USD",
+    "AgentOrchestrator",
     "AllowedCommand",
     "ApplyPatchInput",
     "ApplyPatchOutput",
@@ -166,6 +173,7 @@ __all__ = [
     "LLMUsage",
     "MockSandboxAdapter",
     "ModelPricing",
+    "OrchestratorResult",
     "PatchApplicationOutcome",
     "PatchValidationError",
     "RecordedCommandCall",
@@ -200,11 +208,13 @@ __all__ = [
     "UnknownToolError",
     "WorkspaceDiffSummary",
     "apply_unified_diff",
+    "build_initial_messages",
     "build_llm_provider",
     "calculate_cost_usd",
     "canonical_args_hash",
     "compute_diff_sha256",
     "evaluate_confidence_gate",
+    "handle_agent_message",
     "inspect_workspace_diff",
     "is_protected_path",
     "lookup_model_pricing",

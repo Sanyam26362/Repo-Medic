@@ -140,12 +140,17 @@ class GuardrailTracker:
         *,
         ledger: CostLedger | None = None,
         clock: Callable[[], float] = time.monotonic,
+        initial_steps_used: int = 0,
     ) -> None:
+        if isinstance(initial_steps_used, bool) or initial_steps_used < 0:
+            raise ValueError(
+                f"initial_steps_used must be a non-negative integer, got {initial_steps_used!r}"
+            )
         self._config = config
         self._ledger = ledger if ledger is not None else CostLedger()
         self._clock = clock
         self._started_at: float = clock()
-        self._steps_used: int = 0
+        self._steps_used: int = initial_steps_used
         self._loop_detector = DuplicateToolCallDetector(
             max_duplicate_tool_calls=config.max_duplicate_tool_calls
         )

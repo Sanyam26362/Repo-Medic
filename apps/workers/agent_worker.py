@@ -1,4 +1,4 @@
-"""RepoMedic agent worker with Phase 1 Redis Streams consumption."""
+"""RepoMedic agent worker consuming `repomedic.runs` jobs from Redis Streams."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import contextlib
 import os
 import signal
 import socket
+from pathlib import Path
 
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -16,13 +17,29 @@ from repomedic.core.config import get_settings
 from repomedic.core.db import check_postgres_health, create_db_engine, create_session_factory
 from repomedic.core.logging import configure_logging, get_logger
 from repomedic.core.redis import check_redis_health, create_redis_client
-from repomedic.core.streams import TOPIC_RUNS, RawStreamMessage
-from repomedic.modules.runs.worker_consumer import (
-    WorkerStreamSpec,
-    consume_once,
-    process_raw_message,
-    run_worker_loop,
+from repomedic.core.streams import (
+    TOPIC_RUNS,
+    RawStreamMessage,
+    ensure_consumer_group,
+    read_group_messages,
+    reclaim_stale_messages,
 )
+from repomedic.modules.agent import (
+    ConfidenceGateConfig,
+    GuardrailConfig,
+    LLMProvider,
+    MockSandboxAdapter,
+    SandboxAdapter,
+    ToolRegistry,
+    build_llm_provider,
+    handle_agent_message,
+)
+from repomedic.modules.indexing import (
+    EmbeddingProvider,
+    GeminiEmbeddingProvider,
+    HashEmbeddingProvider,
+)
+from repomedic.modules.runs.worker_consumer import WorkerStreamSpec
 
 AGENT_GROUP = "agent-workers"
 AGENT_SPEC = WorkerStreamSpec(
@@ -30,11 +47,22 @@ AGENT_SPEC = WorkerStreamSpec(
     stream=TOPIC_RUNS,
     group=AGENT_GROUP,
     event_type="worker.agent_job_received",
+    claim_idle_ms=360_000,
 )
 
 
 def _default_consumer_name() -> str:
     return f"agent-{socket.gethostname()}-{os.getpid()}"
+
+
+def _build_embedding_provider() -> EmbeddingProvider:
+    settings = get_settings().app
+    if settings.gemini_api_key and settings.gemini_api_key.strip():
+        return GeminiEmbeddingProvider(
+            api_key=settings.gemini_api_key,
+            model_name=settings.embedding_model,
+        )
+    return HashEmbeddingProvider()
 
 
 async def process_message(
@@ -44,15 +72,117 @@ async def process_message(
     *,
     consumer: str | None = None,
     spec: WorkerStreamSpec = AGENT_SPEC,
+    llm_provider: LLMProvider | None = None,
+    tool_registry: ToolRegistry | None = None,
+    sandbox_adapter: SandboxAdapter | None = None,
+    cache_root: Path | None = None,
+    embedding_provider: EmbeddingProvider | None = None,
+    guardrail_config: GuardrailConfig | None = None,
+    confidence_config: ConfidenceGateConfig | None = None,
 ) -> bool:
     """Process one agent run stream message and XACK only after DB commit."""
-    return await process_raw_message(
+    app_settings = get_settings().app
+    resolved_llm = llm_provider if llm_provider is not None else build_llm_provider(app_settings)
+    resolved_registry = tool_registry if tool_registry is not None else ToolRegistry()
+    resolved_sandbox = sandbox_adapter if sandbox_adapter is not None else MockSandboxAdapter()
+    resolved_cache_root = (
+        cache_root if cache_root is not None else Path(app_settings.snapshot_cache_dir)
+    )
+    resolved_embedder = (
+        embedding_provider if embedding_provider is not None else _build_embedding_provider()
+    )
+    resolved_guardrails = (
+        guardrail_config
+        if guardrail_config is not None
+        else GuardrailConfig(
+            max_steps=app_settings.max_agent_steps,
+            max_tokens=app_settings.max_issue_tokens,
+            max_cost_usd=app_settings.max_issue_budget_usd,
+            timeout_seconds=app_settings.agent_timeout_seconds,
+        )
+    )
+    resolved_confidence = (
+        confidence_config
+        if confidence_config is not None
+        else ConfidenceGateConfig(min_confidence_score=app_settings.min_confidence_score)
+    )
+    return await handle_agent_message(
         session_factory=session_factory,
         redis_client=redis_client,
         raw_message=raw_message,
         spec=spec,
         consumer=consumer or _default_consumer_name(),
+        llm_provider=resolved_llm,
+        tool_registry=resolved_registry,
+        sandbox_adapter=resolved_sandbox,
+        cache_root=resolved_cache_root,
+        embedding_provider=resolved_embedder,
+        guardrail_config=resolved_guardrails,
+        confidence_config=resolved_confidence,
     )
+
+
+async def consume_agent_once(
+    *,
+    session_factory: async_sessionmaker[AsyncSession],
+    redis_client: Redis,
+    spec: WorkerStreamSpec,
+    consumer: str,
+    llm_provider: LLMProvider,
+    tool_registry: ToolRegistry,
+    sandbox_adapter: SandboxAdapter,
+    cache_root: Path,
+    embedding_provider: EmbeddingProvider,
+    guardrail_config: GuardrailConfig,
+    confidence_config: ConfidenceGateConfig,
+    count: int = 10,
+    block_ms: int = 500,
+    reclaim_stale: bool = True,
+) -> int:
+    """Reclaim stale entries (if enabled), read new entries, and run one agent batch."""
+    await ensure_consumer_group(redis_client, spec.stream, spec.group)
+    messages: list[RawStreamMessage] = []
+    if reclaim_stale:
+        messages.extend(
+            await reclaim_stale_messages(
+                redis_client,
+                stream=spec.stream,
+                group=spec.group,
+                consumer=consumer,
+                min_idle_time_ms=spec.claim_idle_ms,
+                count=count,
+            )
+        )
+    if len(messages) < count:
+        messages.extend(
+            await read_group_messages(
+                redis_client,
+                stream=spec.stream,
+                group=spec.group,
+                consumer=consumer,
+                count=count - len(messages),
+                block_ms=block_ms,
+            )
+        )
+
+    processed = 0
+    for raw_message in messages:
+        if await handle_agent_message(
+            session_factory=session_factory,
+            redis_client=redis_client,
+            raw_message=raw_message,
+            spec=spec,
+            consumer=consumer,
+            llm_provider=llm_provider,
+            tool_registry=tool_registry,
+            sandbox_adapter=sandbox_adapter,
+            cache_root=cache_root,
+            embedding_provider=embedding_provider,
+            guardrail_config=guardrail_config,
+            confidence_config=confidence_config,
+        ):
+            processed += 1
+    return processed
 
 
 async def run(
@@ -69,6 +199,11 @@ async def run(
     engine = create_db_engine(settings.app.database_url)
     redis_client = create_redis_client(settings.app.redis_url)
     resolved_consumer = consumer or _default_consumer_name()
+    embedding_provider = _build_embedding_provider()
+    llm_configured = bool(
+        (settings.app.gemini_api_key and settings.app.gemini_api_key.strip())
+        or (settings.app.xai_api_key and settings.app.xai_api_key.strip())
+    )
 
     try:
         timeout = settings.app.readiness_timeout_seconds
@@ -82,6 +217,9 @@ async def run(
             worker="agent",
             postgres=pg_health.model_dump(),
             redis=redis_health.model_dump(),
+            embedding_provider=type(embedding_provider).__name__,
+            llm_configured=llm_configured,
+            sandbox_adapter="MockSandboxAdapter",
             ready=all_ok,
         )
 
@@ -91,13 +229,34 @@ async def run(
         if not all_ok:
             return 1
 
+        llm_provider = build_llm_provider(settings.app)
+        tool_registry = ToolRegistry()
+        sandbox_adapter = MockSandboxAdapter()
+        cache_root = Path(settings.app.snapshot_cache_dir)
+        guardrail_config = GuardrailConfig(
+            max_steps=settings.app.max_agent_steps,
+            max_tokens=settings.app.max_issue_tokens,
+            max_cost_usd=settings.app.max_issue_budget_usd,
+            timeout_seconds=settings.app.agent_timeout_seconds,
+        )
+        confidence_config = ConfidenceGateConfig(
+            min_confidence_score=settings.app.min_confidence_score
+        )
+
         session_factory = create_session_factory(engine)
         if once:
-            processed = await consume_once(
+            processed = await consume_agent_once(
                 session_factory=session_factory,
                 redis_client=redis_client,
                 spec=AGENT_SPEC,
                 consumer=resolved_consumer,
+                llm_provider=llm_provider,
+                tool_registry=tool_registry,
+                sandbox_adapter=sandbox_adapter,
+                cache_root=cache_root,
+                embedding_provider=embedding_provider,
+                guardrail_config=guardrail_config,
+                confidence_config=confidence_config,
             )
             logger.info(
                 "worker_once_completed",
@@ -120,14 +279,24 @@ async def run(
             stream=AGENT_SPEC.stream,
             group=AGENT_SPEC.group,
             consumer=resolved_consumer,
+            llm_provider=llm_provider.provider_name,
+            llm_model=llm_provider.model_name,
         )
-        await run_worker_loop(
-            session_factory=session_factory,
-            redis_client=redis_client,
-            spec=AGENT_SPEC,
-            consumer=resolved_consumer,
-            stop_event=stop_event,
-        )
+        await ensure_consumer_group(redis_client, AGENT_SPEC.stream, AGENT_SPEC.group)
+        while not stop_event.is_set():
+            await consume_agent_once(
+                session_factory=session_factory,
+                redis_client=redis_client,
+                spec=AGENT_SPEC,
+                consumer=resolved_consumer,
+                llm_provider=llm_provider,
+                tool_registry=tool_registry,
+                sandbox_adapter=sandbox_adapter,
+                cache_root=cache_root,
+                embedding_provider=embedding_provider,
+                guardrail_config=guardrail_config,
+                confidence_config=confidence_config,
+            )
         return 0
     finally:
         await redis_client.aclose()

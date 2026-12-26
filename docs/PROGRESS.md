@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 3 Slice 3.3 Complete — Ready for Phase 3 Slice 3.4**
+**Phase 3 Complete — All Exit Gates Verified — Ready for Phase 4 Slice 4.1**
 
 - Last updated: `2026-12-26`
-- Branch: `phase-3/guardrails-and-confidence-gate` (base commit: `2f2667c feat(agent): add Gemini/Grok LLMProvider abstraction, fallback chain, and Decimal cost ledger`; uncommitted Phase 3 Slice 3.3)
+- Branch: `phase-3/agent-orchestrator-and-worker` (base commit: `305e3b1 feat(agent): add deterministic guardrails, loop detector, and Root-Cause Confidence Gate`; uncommitted Phase 3 Slice 3.4)
 
 ---
 
@@ -134,6 +134,14 @@
 - [x] Exported new public symbols from `apps/api/src/repomedic/modules/agent/__init__.py`
 - [x] Added offline unit tests (`apps/api/tests/test_agent_guardrails.py`, 9 tests using injected fake clock — zero sleeps, zero live calls)
 
+### Part 15 — Phase 3.4 Bounded `AgentOrchestrator`, `RunStep`/`Patch` Persistence & Agent Worker Wiring
+- [x] `apps/api/src/repomedic/modules/agent/orchestrator.py`: `OrchestratorResult`, `build_initial_messages` (strict system prompt + `<untrusted_data>` framing for issue title/body), and bounded `AgentOrchestrator` driving `RETRIEVING -> DIAGNOSING -> PATCHING -> VERIFYING` (short DB tx per persistence/transition step; zero DB tx held across LLM or tool/sandbox calls; `apply_patch` withheld during `DIAGNOSING`; recoverable `VERIFYING -> DIAGNOSING` retry on failed verification; deterministic `BUDGET_EXCEEDED`/`TIMED_OUT`/`LOW_CONFIDENCE`/`FAILED` handling; exact `RunStep` monotonic numbering + `Run` rollups; `Patch` creation + two-stage verification log persistence; never transitions to `PR_CREATED`)
+- [x] `apps/api/src/repomedic/modules/agent/worker_handler.py`: `handle_agent_message` mirroring `indexing/worker_handler.py` (idempotency skip+ACK for terminal or already-verified `VERIFYING` runs, post-commit `XACK`, and non-terminal -> `FAILED` before DLQ on `max_deliveries`)
+- [x] `apps/workers/agent_worker.py`: set `AGENT_SPEC.claim_idle_ms = 360_000` (> 300s default timeout) and wired `handle_agent_message` using `build_llm_provider`, `ToolRegistry`, `MockSandboxAdapter` (prior to Phase 4), and embedding provider matching `indexer_worker.py`; preserved `--check`, `--once`, `--consumer` CLI flags without touching `worker_consumer.py`
+- [x] Exported new orchestrator/worker symbols in `apps/api/src/repomedic/modules/agent/__init__.py`
+- [x] Added offline unit tests (`apps/api/tests/test_agent_orchestrator_unit.py`, 2 tests) and live PostgreSQL 16 + `pgvector` + Redis 7 integration tests (`apps/api/tests/test_agent_orchestrator_integration.py`, 9 tests including crash-recovery cumulative rollups/budget and `VERIFYING` workspace rehydration)
+- [x] **Phase 3 Exit Gates Verified:** Duplicate tool-call loop aborts early to `FAILED`; step & USD budget overruns transition cleanly to `BUDGET_EXCEEDED`; fake-clock & real slow-LLM timeouts transition cleanly to `TIMED_OUT`; low confidence transitions cleanly to `LOW_CONFIDENCE` without patching; prompt-injection payloads remain wrapped in `<untrusted_data>` with embedded closing tags neutralized; end-to-end outbox → relay → worker → `VERIFYING`, idempotent redelivery, and DLQ dead-lettering all passed against live Postgres + Redis
+
 ---
 
 ## Files Created / Modified
@@ -177,6 +185,9 @@
   - Phase 3.3:
     - Modified: `src/repomedic/core/config.py`, `src/repomedic/modules/agent/__init__.py`
     - Created: `src/repomedic/modules/agent/guardrails.py`, `src/repomedic/modules/agent/confidence.py`, `tests/test_agent_guardrails.py`
+  - Phase 3.4:
+    - Modified: `src/repomedic/modules/agent/__init__.py`, `apps/workers/agent_worker.py`
+    - Created: `src/repomedic/modules/agent/orchestrator.py`, `src/repomedic/modules/agent/worker_handler.py`, `tests/test_agent_orchestrator_unit.py`, `tests/test_agent_orchestrator_integration.py`
 - **Workers (`apps/workers/`):** `Dockerfile`, `indexer_worker.py`, `agent_worker.py`
 - **Frontend (`apps/web/`):** Next.js 16 scaffold (`package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`)
 - **Infra (`infra/`):** `postgres/init.sql`, `sandbox/Dockerfile.python-base`
@@ -184,6 +195,19 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 3.4 Backend & Agent Worker (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `.\.venv\Scripts\alembic.exe check` | `0` | `No new upgrade operations detected.` |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 76 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\python.exe ..\workers\agent_worker.py --check` | `0` | `ready: true` (`postgres: ok`, `pgvector_enabled: true`, `redis: ok`, `HashEmbeddingProvider`, `llm_configured: false`, `MockSandboxAdapter`) |
+| `.\.venv\Scripts\pytest.exe -v -m "not integration"` | `0` | `279 passed, 57 deselected in 5.04s` |
+| `.\.venv\Scripts\pytest.exe -v` | `0` | `336 passed in 34.83s` |
+
+- Live cleanup check verified `0` stray DB rows across all 13 public tables, `0` stray Redis keys (`REDIS_KEYS=0 []`), and LF line endings (`CRLF=False`) on all 6 created/modified files.
 
 ### Phase 3.3 Backend (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |
@@ -382,7 +406,7 @@
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 3 — Slice 3.4: Bounded Agent Orchestrator & Worker Wiring** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
+Begin **Phase 4 — Hardened Docker Sandbox & Verification Engine (Slice 4.1)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`ARCHITECTURE.md`](ARCHITECTURE.md) §7):
 
-1. Implement the bounded `AgentOrchestrator` driving the explicit Postgres state machine (`RETRIEVING -> DIAGNOSING -> PATCHING -> VERIFYING`, plus clean terminal transitions to `BUDGET_EXCEEDED`, `TIMED_OUT`, `LOW_CONFIDENCE`, and `FAILED`), enforcing `GuardrailTracker` + `evaluate_confidence_gate` + `ToolRegistry` (with `MockSandboxAdapter` prior to Phase 4), persisting `run_steps` (including `args_hash`, `input_tokens`, `output_tokens`, `cost_usd`, `duration_ms`) and `run_events`, and wiring `apps/workers/agent_worker.py`.
-2. Verify all Phase 3 exit gates end-to-end (duplicate loop early stop, budget overrun -> `BUDGET_EXCEEDED`, timeout -> `TIMED_OUT`, low confidence -> `LOW_CONFIDENCE` without patching, and `<untrusted_data>` framing).
+1. Build the hardened Docker SDK `SandboxAdapter` implementation in `apps/api/src/repomedic/modules/sandbox/` using `infra/sandbox/Dockerfile.python-base` and `SandboxSettings` (`network_mode="none"`, UID `10001`, `read_only=True`, capped `tmpfs`, `cap_drop=["ALL"]`, `no-new-privileges:true`, CPU/RAM/PID/timeout limits, zero Docker socket mount, zero app secrets).
+2. Wire the real Docker sandbox adapter into `apps/workers/agent_worker.py` (replacing `MockSandboxAdapter`) and verify all Phase 4 exit gates (network blocked, rootfs read-only, secret env vars absent, runaway test timeout kills container, protected-file diffs rejected, and Fail-to-Pass / Pass-to-Pass verdicts verified).
