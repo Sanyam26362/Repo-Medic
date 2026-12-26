@@ -1,0 +1,86 @@
+"""Application and sandbox settings powered by pydantic-settings.
+
+SECURITY INVARIANT:
+`AppSettings` holds control-plane credentials and service URLs.
+`SandboxSettings` holds host-side Docker SDK orchestration limits ONLY.
+Neither settings object may ever be injected into untrusted sandbox containers.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import BaseModel, Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class AppSettings(BaseSettings):
+    """Control-plane settings for the FastAPI API and background workers."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    service_name: str = "repomedic-api"
+    app_env: Literal["development", "staging", "production", "test"] = "development"
+    log_level: str = "INFO"
+
+    database_url: str = Field(
+        default="postgresql+asyncpg://repomedic:repomedic_dev_password@localhost:5432/repomedic",
+        description="Async SQLAlchemy PostgreSQL connection URL.",
+    )
+    redis_url: str = Field(
+        default="redis://localhost:6379/0",
+        description="Redis connection URL for Streams and Pub/Sub.",
+    )
+
+    cors_origins: list[str] = Field(
+        default_factory=lambda: ["http://localhost:3000"],
+        description="Allowed CORS origins for the thin Next.js dashboard.",
+    )
+
+    otel_enabled: bool = False
+    otel_service_name: str = "repomedic-api"
+    readiness_timeout_seconds: float = 3.0
+
+
+class SandboxSettings(BaseSettings):
+    """Host-side Docker SDK configuration for hardened ephemeral sandbox containers.
+
+    These values are consumed solely by the sandbox orchestrator in Phase 4+
+    and are never passed as environment variables into target-repo containers.
+    """
+
+    model_config = SettingsConfigDict(
+        env_prefix="SANDBOX_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    image: str = "repomedic-sandbox-python:latest"
+    network_mode: Literal["none"] = "none"
+    read_only_rootfs: bool = True
+    cpu_quota: int = 100_000
+    memory_limit: str = "512m"
+    pids_limit: int = 128
+    tmpfs_size: str = "128m"
+    timeout_seconds: int = 120
+
+
+class Settings(BaseModel):
+    """Composite settings container keeping app and sandbox config separated."""
+
+    app: AppSettings = Field(default_factory=AppSettings)
+    sandbox: SandboxSettings = Field(default_factory=SandboxSettings)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return cached application and sandbox settings."""
+    return Settings()

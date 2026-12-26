@@ -1,0 +1,21 @@
+# Hardened non-root Python 3.12 + Pytest sandbox base image (Phase 4 target runtime)
+# Executed ONLY with network_mode="none", read_only=True, cap_drop=["ALL"],
+# no-new-privileges, capped tmpfs, strict CPU/RAM/PID/timeout limits, and zero secrets.
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+RUN pip install --no-cache-dir "pytest>=8.3.0" "pytest-timeout>=2.3.1" \
+    && groupadd --gid 10001 sandbox \
+    && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin sandbox \
+    && mkdir -p /workspace \
+    && chown sandbox:sandbox /workspace
+
+WORKDIR /workspace
+
+USER 10001:10001
+
+CMD ["pytest", "--version"]

@@ -1,0 +1,67 @@
+"""Async SQLAlchemy 2.0 engine management and PostgreSQL health check helper."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Literal
+
+from pydantic import BaseModel
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+from sqlalchemy.orm import DeclarativeBase
+
+
+class Base(DeclarativeBase):
+    """Declarative base for SQLAlchemy 2.0 ORM models (populated in Phase 1)."""
+
+
+class ComponentHealth(BaseModel):
+    """Readiness result for a backing infrastructure component."""
+
+    status: Literal["ok", "degraded"]
+    detail: str | None = None
+    pgvector_enabled: bool | None = None
+
+
+def create_db_engine(database_url: str) -> AsyncEngine:
+    """Create an async SQLAlchemy engine for PostgreSQL."""
+    return create_async_engine(database_url, pool_pre_ping=True, future=True)
+
+
+def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
+    """Create an async session factory bound to the given engine."""
+    return async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
+
+
+async def check_postgres_health(
+    engine: AsyncEngine,
+    timeout_seconds: float = 3.0,
+) -> ComponentHealth:
+    """Verify PostgreSQL connectivity and presence of the pgvector extension."""
+    try:
+        async with asyncio.timeout(timeout_seconds), engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+            ext_result = await conn.execute(
+                text("SELECT 1 FROM pg_extension WHERE extname = 'vector'")
+            )
+            has_pgvector = ext_result.scalar() == 1
+    except Exception as exc:  # noqa: BLE001 - health check must report any failure
+        return ComponentHealth(
+            status="degraded",
+            detail=f"{type(exc).__name__}: {exc}",
+            pgvector_enabled=False,
+        )
+
+    if not has_pgvector:
+        return ComponentHealth(
+            status="degraded",
+            detail="pgvector extension is not installed",
+            pgvector_enabled=False,
+        )
+
+    return ComponentHealth(status="ok", pgvector_enabled=True)
