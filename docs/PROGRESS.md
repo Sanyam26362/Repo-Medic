@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 1 In Progress — Slice 1.2 Complete (Explicit PostgreSQL-Backed Run State Machine)**
+**Phase 1 In Progress — Slice 1.3 Complete (Transactional Outbox & Redis Streams Backbone)**
 
 - Last updated: `2026-12-26`
-- Branch: `phase-1/run-state-machine` (base commit: `49a6c73 feat(db): add phase 1 core ORM models and initial alembic migration`)
+- Branch: `phase-1/outbox-and-streams` (base commit: `63ede34 feat(runs): implement explicit PostgreSQL run state machine and event log`)
 
 ---
 
@@ -57,6 +57,14 @@
 - [x] Public exports in `apps/api/src/repomedic/modules/runs/__init__.py`
 - [x] Exhaustive offline 121-pair unit tests against independent 23-edge `EXPECTED_ALLOWED_EDGES` oracle (`apps/api/tests/test_run_state_machine.py`) and live PostgreSQL integration + two-connection `FOR UPDATE` concurrency tests (`apps/api/tests/test_run_state_machine_integration.py`, including `test_append_run_event_unknown_run_id_raises_not_found`)
 
+### Part 5 — Phase 1.3 Transactional Outbox & Redis Streams Backbone
+- [x] Parameterized Redis host port in `docker-compose.yml` (`"${REDIS_PORT:-6379}:6379"`) and started `repo-issue-ai-redis-1` (`redis:7-alpine`) on `REDIS_PORT=6381`
+- [x] Typed async Redis Streams helpers in `apps/api/src/repomedic/core/streams.py` (`TOPIC_INDEXING`, `TOPIC_RUNS`, `dlq_stream_name`, `StreamMessage`, `RawStreamMessage`, `StreamMessageDecodeError`, `publish_stream_message`, `ensure_consumer_group` ignoring `BUSYGROUP`, `read_group_messages`, `ack_message`, `reclaim_stale_messages`, `get_delivery_count`, `send_to_dlq`)
+- [x] Transactional outbox writer & two-phase lease relay in `apps/api/src/repomedic/modules/runs/outbox.py` (`enqueue_outbox_event` with `flush()` only, `backoff_seconds`, `OutboxRelay` with `FOR UPDATE SKIP LOCKED` lease → publish outside DB tx → finalize/backoff)
+- [x] Shared worker stream consumer `apps/api/src/repomedic/modules/runs/worker_consumer.py` (`WorkerStreamSpec`, `process_raw_message`, `consume_once`, `run_worker_loop`) committing `run_events` before `XACK` and dead-lettering after `max_deliveries`
+- [x] Wired `apps/workers/indexer_worker.py` (`repomedic.indexing`, `indexer-workers`) and `apps/workers/agent_worker.py` (`repomedic.runs`, `agent-workers`) preserving `--check` and adding `--once` / `--consumer`
+- [x] Offline unit tests (`apps/api/tests/test_outbox_and_streams.py`) and live PostgreSQL 16 + Redis 7 integration tests (`apps/api/tests/test_outbox_and_streams_integration.py`) covering atomicity/rollback, relay → stream → worker → `run_events` + `XACK`, retry backoff & recovery, `XAUTOCLAIM` crash recovery, and DLQ dead-lettering
+
 ---
 
 ## Files Created / Modified
@@ -71,6 +79,9 @@
   - Phase 1.2:
     - Modified: `src/repomedic/modules/runs/__init__.py`
     - Created: `src/repomedic/modules/runs/state_machine.py`, `src/repomedic/modules/runs/service.py`, `tests/test_run_state_machine.py`, `tests/test_run_state_machine_integration.py`
+  - Phase 1.3:
+    - Modified: `docker-compose.yml`, `src/repomedic/modules/runs/__init__.py`, `apps/workers/indexer_worker.py`, `apps/workers/agent_worker.py`
+    - Created: `src/repomedic/core/streams.py`, `src/repomedic/modules/runs/outbox.py`, `src/repomedic/modules/runs/worker_consumer.py`, `tests/test_outbox_and_streams.py`, `tests/test_outbox_and_streams_integration.py`
 - **Workers (`apps/workers/`):** `Dockerfile`, `indexer_worker.py`, `agent_worker.py`
 - **Frontend (`apps/web/`):** Next.js 16 scaffold (`package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`)
 - **Infra (`infra/`):** `postgres/init.sql`, `sandbox/Dockerfile.python-base`
@@ -78,6 +89,21 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 1.3 Backend, Workers & Compose (`DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `docker compose config --quiet` | `0` | Valid |
+| `docker compose --profile workers config --quiet` | `0` | Valid |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 36 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\pytest.exe -v -m "not integration"` | `0` | `141 passed, 26 deselected in 1.28s` |
+| `.\.venv\Scripts\pytest.exe -v` (live Postgres + Redis) | `0` | `167 passed in 2.73s` |
+| `.\.venv\Scripts\python.exe ..\workers\indexer_worker.py --check` | `0` | `ready: true` (`postgres: ok`, `pgvector_enabled: true`, `redis: ok`) |
+| `.\.venv\Scripts\python.exe ..\workers\agent_worker.py --check` | `0` | `ready: true` (`postgres: ok`, `pgvector_enabled: true`, `redis: ok`) |
+
+- Live cleanup check verified `0` stray DB rows (`repos=0, runs=0, run_events=0, outbox_events=0`) and `0` stray Redis keys (`KEYS *` empty).
 
 ### Phase 1.2 Backend (`apps/api`, Python 3.12.10 virtualenv `.venv`, PostgreSQL 16 + `pgvector 0.8.7` on `localhost:5435`)
 | Command | Exit Code | Result |
@@ -134,19 +160,19 @@
    - Removed unused `# type: ignore[misc]` in `core/redis.py` and unused `mypy.overrides` entries in `pyproject.toml` to satisfy `mypy --strict`.
    - Set `asyncio_default_fixture_loop_scope = "function"` in `apps/api/pyproject.toml` to eliminate the `pytest-asyncio` deprecation warning.
 5. **Strict Phase 0 scope upheld:** No business DB tables, no Alembic revisions, no Tree-sitter parsing, no LLM calls, no Redis Streams consumer loops, and no Docker SDK sandbox execution were implemented in Phase 0.
-6. **Host port collisions for Compose `postgres`/`redis`:** On this machine, port `5432` is occupied by `sih_postgis_db` (`postgis/postgis:15-3.4`) and port `6379` is occupied by `inkloom_redis` (`redis:7-alpine`). Without modifying `docker-compose.yml` or touching those containers, RepoMedic's `repo-issue-ai-postgres-1` (`pgvector/pgvector:pg16`) was started with `POSTGRES_PORT=5435` (`DATABASE_URL=postgresql+asyncpg://repomedic:repomedic_dev_password@localhost:5435/repomedic`). `redis` was left unstarted for Slice 1.1 because it is not used by migrations or DB constraint tests.
+6. **Host port collisions for Compose `postgres`/`redis`:** On this machine, port `5432` is occupied by `sih_postgis_db` (`postgis/postgis:15-3.4`) and port `6379` is occupied by `inkloom_redis` (`redis:7-alpine`). RepoMedic's `repo-issue-ai-postgres-1` (`pgvector/pgvector:pg16`) runs on `POSTGRES_PORT=5435` (`DATABASE_URL=postgresql+asyncpg://repomedic:repomedic_dev_password@localhost:5435/repomedic`), and `repo-issue-ai-redis-1` (`redis:7-alpine`) runs on `REDIS_PORT=6381` (`REDIS_URL=redis://localhost:6381/0`). `docker-compose.yml` parameterizes both host ports with backwards-compatible defaults (`${POSTGRES_PORT:-5432}`, `${REDIS_PORT:-6379}`).
 7. **`pull_requests.run_id` cascade choice:** Set `ondelete="CASCADE"` (instead of `RESTRICT`) so deleting a `repositories` row cleanly cascades through `runs` and `pull_requests` without an order-dependent foreign-key violation.
 8. **`run_events` `(run_id, seq)` index:** The `UNIQUE (run_id, seq)` constraint (`uq_run_events_run_id_seq`) creates the backing B-tree index on `(run_id, seq)` automatically in PostgreSQL, avoiding a redundant duplicate non-unique index.
+9. **`redis-py` 8.2.1 typing boundary:** Isolated `redis-py` union-typed `xreadgroup`/`xautoclaim`/`xadd` response and input boundaries inside `apps/api/src/repomedic/core/streams.py` with zero `# type: ignore` or `# noqa` suppressions.
 
 ---
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 1.3 — Transactional Outbox & Redis Streams Backbone** (see [`PHASES.md`](PHASES.md) and [`ARCHITECTURE.md`](ARCHITECTURE.md) §5):
+Begin **Phase 1.4 — Basic Repos/Runs REST Endpoints & Idempotent Webhook Ingestion Stub** (see [`PHASES.md`](PHASES.md) and [`ARCHITECTURE.md`](ARCHITECTURE.md) §5):
 
-1. Ensure PostgreSQL 16 + `pgvector` is reachable (currently running on `localhost:5435` via `repo-issue-ai-postgres-1`) and bring up an isolated Redis 7 instance (note: host port `6379` is occupied by `inkloom_redis`, so use a free port or avoid colliding with other stacks).
-2. Implement the Transactional Outbox writer and relay dispatcher (polling unpublished rows using the partial index `ix_outbox_events_unpublished` with `FOR UPDATE SKIP LOCKED`, publishing to Redis Streams via `XADD`, marking `published_at`, and recording retry attempts/`last_error` on failure).
-3. Implement Redis Streams consumer group helpers (`XGROUP CREATE`, `XREADGROUP`, `XACK`, `XAUTOCLAIM` recovery, dead-letter/retry handling) and wire minimal consumption logic in `apps/workers/` recording `run_events` via `repomedic.modules.runs.append_run_event`.
-4. Add offline unit tests and live Postgres + Redis integration tests covering outbox atomicity (rollback discards both state change and outbox row), relay retry behavior, duplicate/crash recovery, and consumer `XACK` semantics.
-5. Do not implement FastAPI REST/webhook endpoints (Slice 1.4) or alter Slice 1.1/1.2 contracts.
-6. Run `ruff`, `mypy`, and `pytest` (both offline and live integration), and update `docs/PROGRESS.md`.
+1. Ensure PostgreSQL 16 + `pgvector` (`localhost:5435`) and Redis 7 (`localhost:6381`) are reachable.
+2. Add Pydantic v2 request/response schemas and FastAPI routes for basic `repositories` and `runs` inspection (plus `run_events` listing) while preserving `/healthz` and `/readyz`.
+3. Implement the stub `POST /webhooks/github` ingestion endpoint enforcing `delivery_id` idempotency (`ON CONFLICT (delivery_id) DO NOTHING` → `200` on duplicate) and atomically inserting `webhook_deliveries`, `issues`, `runs` (`QUEUED`), and `outbox_events` inside one PostgreSQL transaction.
+4. Add unit & live integration tests covering CRUD/inspection routes, duplicate `delivery_id` deduplication, and atomic webhook → outbox persistence.
+5. Run `ruff`, `mypy`, `pytest` (offline and live integration), and update `docs/PROGRESS.md`.

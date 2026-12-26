@@ -1,30 +1,74 @@
-"""Phase 0 stub for the RepoMedic indexer worker.
-
-Verifies shared `repomedic` package imports, structured JSON logging, and
-PostgreSQL/Redis connectivity. Redis Streams consumer loops belong to Phase 1+.
-"""
+"""RepoMedic indexer worker with Phase 1 Redis Streams consumption."""
 
 from __future__ import annotations
 
 import argparse
 import asyncio
 import contextlib
+import os
 import signal
+import socket
+
+from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from repomedic.core.config import get_settings
-from repomedic.core.db import check_postgres_health, create_db_engine
+from repomedic.core.db import check_postgres_health, create_db_engine, create_session_factory
 from repomedic.core.logging import configure_logging, get_logger
 from repomedic.core.redis import check_redis_health, create_redis_client
+from repomedic.core.streams import TOPIC_INDEXING, RawStreamMessage
+from repomedic.modules.runs.worker_consumer import (
+    WorkerStreamSpec,
+    consume_once,
+    process_raw_message,
+    run_worker_loop,
+)
+
+INDEXER_GROUP = "indexer-workers"
+INDEXER_SPEC = WorkerStreamSpec(
+    worker_name="indexer",
+    stream=TOPIC_INDEXING,
+    group=INDEXER_GROUP,
+    event_type="worker.indexing_job_received",
+)
 
 
-async def run(check_only: bool) -> int:
-    """Verify dependencies and optionally idle until termination signal."""
+def _default_consumer_name() -> str:
+    return f"indexer-{socket.gethostname()}-{os.getpid()}"
+
+
+async def process_message(
+    session_factory: async_sessionmaker[AsyncSession],
+    redis_client: Redis,
+    raw_message: RawStreamMessage,
+    *,
+    consumer: str | None = None,
+    spec: WorkerStreamSpec = INDEXER_SPEC,
+) -> bool:
+    """Process one indexing stream message and XACK only after DB commit."""
+    return await process_raw_message(
+        session_factory=session_factory,
+        redis_client=redis_client,
+        raw_message=raw_message,
+        spec=spec,
+        consumer=consumer or _default_consumer_name(),
+    )
+
+
+async def run(
+    *,
+    check_only: bool,
+    once: bool = False,
+    consumer: str | None = None,
+) -> int:
+    """Verify dependencies and optionally consume indexing jobs from Redis Streams."""
     settings = get_settings()
     configure_logging(log_level=settings.app.log_level, service_name="repomedic-indexer-worker")
     logger = get_logger(__name__)
 
     engine = create_db_engine(settings.app.database_url)
     redis_client = create_redis_client(settings.app.redis_url)
+    resolved_consumer = consumer or _default_consumer_name()
 
     try:
         timeout = settings.app.readiness_timeout_seconds
@@ -44,6 +88,25 @@ async def run(check_only: bool) -> int:
         if check_only:
             return 0 if all_ok else 1
 
+        if not all_ok:
+            return 1
+
+        session_factory = create_session_factory(engine)
+        if once:
+            processed = await consume_once(
+                session_factory=session_factory,
+                redis_client=redis_client,
+                spec=INDEXER_SPEC,
+                consumer=resolved_consumer,
+            )
+            logger.info(
+                "worker_once_completed",
+                worker="indexer",
+                consumer=resolved_consumer,
+                processed=processed,
+            )
+            return 0
+
         stop_event = asyncio.Event()
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):
@@ -51,8 +114,20 @@ async def run(check_only: bool) -> int:
             with contextlib.suppress(NotImplementedError):
                 loop.add_signal_handler(sig, stop_event.set)
 
-        logger.info("worker_stub_idle", worker="indexer", phase="0")
-        await stop_event.wait()
+        logger.info(
+            "worker_consuming",
+            worker="indexer",
+            stream=INDEXER_SPEC.stream,
+            group=INDEXER_SPEC.group,
+            consumer=resolved_consumer,
+        )
+        await run_worker_loop(
+            session_factory=session_factory,
+            redis_client=redis_client,
+            spec=INDEXER_SPEC,
+            consumer=resolved_consumer,
+            stop_event=stop_event,
+        )
         return 0
     finally:
         await redis_client.aclose()
@@ -60,14 +135,24 @@ async def run(check_only: bool) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="RepoMedic indexer worker (Phase 0 stub)")
+    parser = argparse.ArgumentParser(description="RepoMedic indexer worker")
     parser.add_argument(
         "--check",
         action="store_true",
         help="Run a one-shot Postgres/Redis connectivity check and exit.",
     )
+    parser.add_argument(
+        "--once",
+        action="store_true",
+        help="Consume a single batch from Redis Streams and exit.",
+    )
+    parser.add_argument(
+        "--consumer",
+        default=None,
+        help="Optional Redis Streams consumer name override.",
+    )
     args = parser.parse_args()
-    return asyncio.run(run(check_only=args.check))
+    return asyncio.run(run(check_only=args.check, once=args.once, consumer=args.consumer))
 
 
 if __name__ == "__main__":
