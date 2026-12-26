@@ -8,6 +8,7 @@ from __future__ import annotations
 import difflib
 import fnmatch
 import hashlib
+import posixpath
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -90,7 +91,8 @@ def compute_diff_sha256(unified_diff: str) -> str:
 
 
 def _normalize_rel_posix(raw_path: str) -> str:
-    return PurePosixPath(raw_path.replace("\\", "/")).as_posix()
+    normalized = posixpath.normpath(raw_path.replace("\\", "/"))
+    return PurePosixPath(normalized).as_posix()
 
 
 def _resolve_canonical_rel(root_resolved: Path, raw_path: str) -> str:

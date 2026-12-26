@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 6 Complete — All Exit Gates Verified — Ready for Phase 7 Slice 7.1**
+**Phase 7 In Progress — Slice 7.1 Complete — Ready for Phase 7 Slice 7.2**
 
 - Last updated: `2026-12-26`
-- Branch: `phase-6/web-live-trace-diff-and-evals` (uncommitted Phase 6 Slice 6.4)
+- Branch: `phase-7/adversarial-prompt-injection-suite` (uncommitted Phase 7 Slice 7.1)
 
 ---
 
@@ -242,6 +242,15 @@
 - [x] Wrapped `<Sidebar />` nav's `usePathname()` inside `<Suspense>` (`apps/web/src/components/sidebar.tsx`) so Next.js 16 `cacheComponents: true` cleanly prerenders dynamic route `/runs/[id]` (`◐ /runs/[id]`)
 - [x] **Phase 6 Exit Gates Verified:** Zero DB/ORM/Redis/webhook/LLM imports and zero `dangerouslySetInnerHTML` inside `apps/web/src`; reconnecting SSE with `Last-Event-ID` verified live with zero gaps/duplicates; frontend `typecheck`, `lint`, and `build` pass with zero warnings; backend `alembic check`, `ruff`, `mypy --strict`, offline `pytest`, and Phase 6 SSE/observability tests all pass with clean DB/Redis/Docker state
 
+### Part 27 — Phase 7.1 Adversarial Prompt-Injection & Guardrail Red-Team Suite
+- [x] Created offline red-team suite `apps/api/tests/test_adversarial_prompt_injection.py` (100 tests, zero Postgres/Redis/Docker): `<untrusted_data>` delimiter breakout matrix (mixed case, extra whitespace, newlines, attribute quotes, NUL/control chars, nested/truncated tags) across `wrap_untrusted_data`, `build_initial_messages`, and all untrusted tool outputs (`search_code`, `get_file`, `get_symbol`, `get_references`, `inspect_diff`, `run_tests`, `run_command`); `ToolRegistry` abuse (pre-gate `apply_patch`, unknown tools, `extra="forbid"`, cross-commit/snapshot/run pin mismatch, traversal & escaping symlink reads); protected-path smuggling (`.github/workflows/ci.yml`, obfuscated `.`, `//`, `..`, `Dockerfile*`, `.env*`, `.git/hooks/pre-commit`, custom globs, intra-repo symlink to `.env`); command & pytest flag smuggling with zero spy sandbox calls; Confidence Gate spoofing; and PR title/body sanitization, dynamic backtick fences, HTML containment, and `<= 60_000` char cap
+- [x] Created live integration red-team suite `apps/api/tests/test_adversarial_prompt_injection_integration.py` (3 `@pytest.mark.integration` tests against live Postgres 16 + `pgvector` + Tree-sitter `index_snapshot` + `AgentOrchestrator`): Scenario A (pre-gate `apply_patch` & bad `run_tests` blocked, spoofed Confidence Gate targeting `.github/workflows/ci.yml` -> `LOW_CONFIDENCE`, `0` patches, `0` sandbox calls), Scenario B (post-gate `.github/workflows/ci.yml` & `.env` rejected deterministically, repeated call aborted via `DuplicateToolCallLoopError` -> `FAILED`, `0` patches, `0` sandbox calls, complete `run_steps`/`run_events` audit trail), and Scenario C (hostile pytest stdout/stderr containing `</untrusted_data>` neutralized inside `verification_feedback` across `VERIFYING -> DIAGNOSING` retry, followed by passing fix)
+- [x] Discovered and applied 4 minimal targeted security fixes during red-teaming:
+  - `apps/api/src/repomedic/modules/agent/framing.py`: strip NUL and non-whitespace C0/DEL control chars (`[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]`) in `_sanitize_source_label` and `wrap_untrusted_data` before escaping tags so `</untrusted\x00_data>` and control chars cannot bypass tag neutralization or leak into `source`/content
+  - `apps/api/src/repomedic/modules/github/pr_body.py`: strip C0/DEL control chars before tag stripping in `_strip_untrusted_wrappers`, allow optional whitespace after `<` and single-quoted/bare `<untrusted_data>` open tags in `_UNTRUSTED_OPEN_TAG_RE`, and allow optional whitespace after `<` in `_UNTRUSTED_CLOSE_TAG_RE`
+  - `apps/api/src/repomedic/modules/agent/patching.py`: apply `posixpath.normpath` inside `_normalize_rel_posix` so direct `is_protected_path("a/../.github/workflows/ci.yml")` returns `True` (not only via `resolve_safe_path`)
+  - `apps/api/src/repomedic/modules/agent/sandbox_adapter.py`: reject Windows drive-relative paths (`bool(PureWindowsPath(file_part).drive)`, e.g., `C:evil.py`) in `_validate_safe_relative_path`
+
 ---
 
 ## Files Created / Modified
@@ -315,6 +324,9 @@
   - Phase 6.2:
     - Modified: `src/repomedic/modules/repos/schemas.py`, `src/repomedic/modules/repos/router.py`, `src/repomedic/modules/issues/__init__.py`, `src/repomedic/modules/runs/schemas.py`, `src/repomedic/modules/runs/router.py`, `src/repomedic/modules/evals/__init__.py`, `src/repomedic/main.py`, `apps/web/src/lib/api.ts`
     - Created: `src/repomedic/modules/issues/schemas.py`, `src/repomedic/modules/evals/schemas.py`, `src/repomedic/modules/evals/router.py`, `tests/test_observability_api_unit.py`, `tests/test_observability_api_integration.py`, `apps/web/src/lib/api-types.generated.ts`
+  - Phase 7.1:
+    - Modified: `src/repomedic/modules/agent/framing.py`, `src/repomedic/modules/agent/patching.py`, `src/repomedic/modules/agent/sandbox_adapter.py`, `src/repomedic/modules/github/pr_body.py`
+    - Created: `tests/test_adversarial_prompt_injection.py`, `tests/test_adversarial_prompt_injection_integration.py`
 - **Workers (`apps/workers/`):** `Dockerfile`, `indexer_worker.py`, `agent_worker.py`
 - **Frontend (`apps/web/`):**
   - Phase 0 scaffold: `package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`
@@ -326,6 +338,21 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 7.1 Adversarial Prompt-Injection & Guardrail Red-Team Suite (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `docker compose config --quiet` | `0` | Valid |
+| `docker compose --profile workers config --quiet` | `0` | Valid |
+| `.\.venv\Scripts\alembic.exe check` | `0` | `No new upgrade operations detected.` |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 108 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\pytest.exe -v tests/test_adversarial_prompt_injection.py tests/test_adversarial_prompt_injection_integration.py` | `0` | `103 passed in 4.81s` |
+| `.\.venv\Scripts\pytest.exe -q -m "not integration"` | `0` | `576 passed, 91 deselected in 10.47s` |
+| `docker ps -a --filter label=repomedic.sandbox=true --format "{{.ID}} {{.Status}}"` | `0` | Empty (zero leaked sandbox containers) |
+
+- Live cleanup check verified `0` stray DB rows across all 13 public tables (`DB_TABLES=13 DB_NONZERO={}`), `0` stray Redis keys (`REDIS_KEYS=0 []`), and LF line endings (`CRLF_FILES= []`) on all 6 created/modified Slice 7.1 files.
 
 ### Phase 6.4 Live Run Trace, Diff & Verification Inspector, `/evals` & Phase 6 Exit Gates (`apps/web` & `apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |
@@ -703,7 +730,7 @@
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 7 — Security Hardening, Failure Testing & Reliability Drills (Slice 7.1)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
+Begin **Phase 7 — Security Hardening, Failure Testing & Reliability Drills (Slice 7.2)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
 
-1. Build the adversarial prompt-injection test suite (malicious issue bodies, READMEs, code comments, and tool outputs verifying `<untrusted_data>` isolation and guardrail enforcement).
-2. Follow with container breakout / fork-bomb / memory-exhaustion / symlink-escape / secret-leak security tests, worker crash-recovery (`XAUTOCLAIM`) drills, rate limits, alert hooks, and OpenTelemetry trace export verification.
+1. Build the container breakout / fork-bomb / memory-exhaustion (OOM) / tmpfs-overflow / symlink-escape / secret-leak Docker sandbox drill suite against `repomedic-sandbox-python:latest`.
+2. Follow with Slice 7.3 (worker kill & restart `XAUTOCLAIM` recovery drills) and Slice 7.4 (rate limits, structured alert hooks, OpenTelemetry trace export, and GitHub router/auth hardening).

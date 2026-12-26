@@ -118,10 +118,12 @@ def _validate_safe_relative_path(
             if ".." in seg or _NODE_ID_SEGMENT_RE.fullmatch(seg) is None:
                 raise SandboxValidationError(f"Unsafe pytest node id segment: {seg!r}")
 
+    win_path = PureWindowsPath(file_part)
     if (
         file_part.startswith(("/", "\\"))
         or PurePosixPath(file_part).is_absolute()
-        or PureWindowsPath(file_part).is_absolute()
+        or win_path.is_absolute()
+        or bool(win_path.drive)
     ):
         raise SandboxValidationError(f"Absolute {label} is not allowed: {raw_path!r}")
 

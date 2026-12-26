@@ -19,13 +19,14 @@ MAX_PROSE_PREVIEW_CHARS: int = 4_000
 MAX_LIST_ITEMS: int = 50
 
 _UNTRUSTED_OPEN_TAG_RE: re.Pattern[str] = re.compile(
-    r"<untrusted_data\s+source=\"[^\"]*\">",
+    r"<\s*untrusted_data(?:\s+source\s*=\s*(?:\"[^\"]*\"|'[^']*'))?\s*>",
     re.IGNORECASE,
 )
 _UNTRUSTED_CLOSE_TAG_RE: re.Pattern[str] = re.compile(
-    r"</\s*untrusted_data\s*>",
+    r"<\s*/\s*untrusted_data\s*>",
     re.IGNORECASE,
 )
+_CONTROL_CHARS_RE: re.Pattern[str] = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _BACKTICK_RUN_RE: re.Pattern[str] = re.compile(r"`+")
 
 
@@ -41,7 +42,8 @@ def _clean_single_line(text: str) -> str:
 
 
 def _strip_untrusted_wrappers(text: str) -> str:
-    without_open = _UNTRUSTED_OPEN_TAG_RE.sub("", text)
+    no_ctrl = _CONTROL_CHARS_RE.sub("", text)
+    without_open = _UNTRUSTED_OPEN_TAG_RE.sub("", no_ctrl)
     return _UNTRUSTED_CLOSE_TAG_RE.sub("", without_open)
 
 
