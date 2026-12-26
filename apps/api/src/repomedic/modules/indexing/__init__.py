@@ -1,4 +1,4 @@
-"""Indexing domain module (Phase 2): snapshots, AST chunking, pgvector, tsvector, and RRF."""
+"""Indexing domain module (Phase 2): snapshots, AST, embeddings, indexing, and RRF retrieval."""
 
 from repomedic.modules.indexing.ast_parser import (
     DEFAULT_MAX_FILE_BYTES,
@@ -10,6 +10,15 @@ from repomedic.modules.indexing.ast_parser import (
     module_name_from_path,
     parse_python_source,
 )
+from repomedic.modules.indexing.embeddings import (
+    EmbeddingError,
+    EmbeddingProvider,
+    EmbeddingTaskType,
+    GeminiEmbeddingProvider,
+    HashEmbeddingProvider,
+    build_chunk_embedding_text,
+)
+from repomedic.modules.indexing.indexer import IndexSnapshotResult, index_snapshot
 from repomedic.modules.indexing.models import (
     EMBEDDING_DIMENSIONS,
     ChunkKind,
@@ -17,6 +26,24 @@ from repomedic.modules.indexing.models import (
     CodeSymbol,
     SymbolEntryKind,
     SymbolKind,
+)
+from repomedic.modules.indexing.retrieval import (
+    DEFAULT_RRF_K,
+    MAX_SYMBOL_RESULTS,
+    MAX_TOP_K,
+    CodeSearchHit,
+    RetrievalError,
+    RrfFusionEntry,
+    SearchCodeResponse,
+    SnapshotCommitMismatchError,
+    SymbolDefinitionHit,
+    SymbolReferenceHit,
+    escape_like,
+    fuse_rrf_rankings,
+    get_references,
+    get_symbol,
+    normalize_path_prefix,
+    search_code,
 )
 from repomedic.modules.indexing.snapshot_store import (
     SNAPSHOT_COMPLETE_MARKER,
@@ -29,29 +56,55 @@ from repomedic.modules.indexing.snapshot_store import (
     resolve_safe_path,
     validate_commit_sha,
 )
+from repomedic.modules.indexing.worker_handler import handle_indexing_message
 
 __all__ = [
     "DEFAULT_MAX_FILE_BYTES",
+    "DEFAULT_RRF_K",
     "EMBEDDING_DIMENSIONS",
+    "MAX_SYMBOL_RESULTS",
+    "MAX_TOP_K",
     "SNAPSHOT_COMPLETE_MARKER",
     "ChunkKind",
     "CodeChunk",
+    "CodeSearchHit",
     "CodeSymbol",
+    "EmbeddingError",
+    "EmbeddingProvider",
+    "EmbeddingTaskType",
     "ExtractedChunk",
     "ExtractedSymbol",
     "FileAstExtraction",
+    "GeminiEmbeddingProvider",
+    "HashEmbeddingProvider",
+    "IndexSnapshotResult",
     "InvalidCommitShaError",
     "PathEscapeError",
+    "RetrievalError",
+    "RrfFusionEntry",
+    "SearchCodeResponse",
     "SnapshotAstExtraction",
     "SnapshotCheckoutError",
+    "SnapshotCommitMismatchError",
     "SnapshotError",
+    "SymbolDefinitionHit",
     "SymbolEntryKind",
     "SymbolKind",
+    "SymbolReferenceHit",
+    "build_chunk_embedding_text",
+    "escape_like",
     "extract_snapshot_ast",
+    "fuse_rrf_rankings",
+    "get_references",
+    "get_symbol",
+    "handle_indexing_message",
+    "index_snapshot",
     "iter_python_files",
     "materialize_snapshot",
     "module_name_from_path",
+    "normalize_path_prefix",
     "parse_python_source",
     "resolve_safe_path",
+    "search_code",
     "validate_commit_sha",
 ]

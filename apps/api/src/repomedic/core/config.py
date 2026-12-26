@@ -58,6 +58,10 @@ class AppSettings(BaseSettings):
         default="gemini-embedding-001",
         description="Pinned embedding model identifier recorded on code_chunks rows (ADR-0002).",
     )
+    gemini_api_key: str | None = Field(
+        default=None,
+        description="Gemini API key for embeddings and Phase 3 reasoning. Never log or expose.",
+    )
 
 
 class SandboxSettings(BaseSettings):

@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 2.2 Complete — Ready for Phase 2.3 (Embedding Provider, Idempotent Commit-Pinned Indexing Pipeline & Indexer Worker Wiring)**
+**Phase 2 Complete — Ready for Phase 3 (Controlled Tooling & Agent Orchestration Engine)**
 
 - Last updated: `2026-12-26`
-- Branch: `phase-2/treesitter-ast-parser` (base commit: `02f9217 feat(indexing): add ADR-0002, code_chunks/code_symbols schema, and hardened snapshot store`, uncommitted Slice 2.2 changes)
+- Branch: `phase-2/indexing-pipeline-and-worker` (base commit: `80da726 feat(indexing): add Tree-sitter Python AST chunker and symbol extractor`; Slices 2.3 and 2.4 currently uncommitted)
 
 ---
 
@@ -87,6 +87,21 @@
 - [x] Exported public AST extraction types/functions from `apps/api/src/repomedic/modules/indexing/__init__.py`
 - [x] Added comprehensive offline unit tests in `apps/api/tests/test_ast_extraction.py` covering multi-file fixture extraction, determinism, empty/comment/constants-only modules, malformed syntax recovery, oversized file skipping, non-UTF-8 bytes, and non-execution of malicious top-level code
 
+### Part 9 — Phase 2.3 Embedding Provider, Idempotent Commit-Pinned Indexing Pipeline & Indexer Worker Wiring
+- [x] Added `gemini_api_key: str | None = None` to `AppSettings` (`apps/api/src/repomedic/core/config.py`; `SandboxSettings` untouched, never logged)
+- [x] Implemented `apps/api/src/repomedic/modules/indexing/embeddings.py`: `EmbeddingTaskType`, `EmbeddingError`, `EmbeddingProvider` protocol, deterministic offline 768-dim L2-normalized `HashEmbeddingProvider`, `GeminiEmbeddingProvider` (`batchEmbedContents`, `x-goog-api-key` header only, `outputDimensionality: 768`, batching, bounded retry/backoff for `429`/`5xx`/transport errors, key sanitization on errors, strict count & dimension checks), and `build_chunk_embedding_text`
+- [x] Implemented idempotent commit-pinned indexing pipeline (`apps/api/src/repomedic/modules/indexing/indexer.py`): `IndexSnapshotResult` and 4-phase `index_snapshot` (Tx1 upsert/lock `RepoSnapshot` & idempotency check → git checkout + off-loop AST extraction outside DB → embedding call + dimension validation outside DB → Tx2 replace rows + mark `READY`; failure marks `FAILED` in a fresh short tx and re-raises)
+- [x] Implemented `handle_indexing_message` (`apps/api/src/repomedic/modules/indexing/worker_handler.py`) keeping `worker_consumer.py` untouched, and wired `apps/workers/indexer_worker.py` (selecting `GeminiEmbeddingProvider` when `GEMINI_API_KEY` is configured or `HashEmbeddingProvider` locally; preserving `--check`, `--once`, `--consumer`)
+- [x] Exported new public indexing symbols from `apps/api/src/repomedic/modules/indexing/__init__.py`
+- [x] Added offline unit tests (`apps/api/tests/test_embeddings.py` with `httpx.MockTransport`) and live Postgres 16 + Redis 7 integration tests (`apps/api/tests/test_indexing_pipeline_integration.py`) covering idempotency with spy provider, `force_reindex`, two-commit isolation, failure→`FAILED`→recovery, end-to-end outbox→stream→worker→`RETRIEVING`+outbox+`XPENDING==0`, and redelivery idempotency
+
+### Part 10 — Phase 2.4 Hybrid Retrieval Service (Vector + Lexical + RRF) & Symbol/Reference Lookup
+- [x] Implemented `apps/api/src/repomedic/modules/indexing/retrieval.py` reusing `RetrievalMode` (`vector`, `lexical`, `hybrid`): `DEFAULT_RRF_K = 60`, `MAX_TOP_K = 50`, `MAX_SYMBOL_RESULTS = 50`, `RetrievalError`, `SnapshotCommitMismatchError`, `RrfFusionEntry`, `fuse_rrf_rankings`, `escape_like`, `normalize_path_prefix`, strict Pydantic v2 response models (`CodeSearchHit`, `SearchCodeResponse`, `SymbolDefinitionHit`, `SymbolReferenceHit`), `search_code`, `get_symbol` (attaching chunk `body`), and `get_references`
+- [x] Enforced ADR-0002 outage semantics: `hybrid` mode degrades explicitly to `lexical`-only (`effective_mode = RetrievalMode.LEXICAL`, `degraded_to_lexical = True`) when `embedding_provider` is missing or raises `EmbeddingError`; explicit `vector` mode raises `EmbeddingError`
+- [x] Exported public retrieval types/functions from `apps/api/src/repomedic/modules/indexing/__init__.py`
+- [x] Added offline unit tests (`apps/api/tests/test_retrieval_rrf.py`) and live Postgres 16 + `pgvector` integration tests (`apps/api/tests/test_retrieval_integration.py`) covering 3-mode retrieval, exact RRF math, underscore-literal `path_prefix`, raw punctuation queries, 2-commit isolation across all 3 modes + symbols + `SnapshotCommitMismatchError`, hybrid degradation vs vector error, and `get_symbol`/`get_references` lookups
+- [x] **Phase 2 Exit Gates Verified:** Idempotent re-indexing verified with spy provider; deterministic `commit_sha` isolation verified across `vector`/`lexical`/`hybrid`, `get_symbol`, and `get_references`; fixture repo validated AST chunk boundaries, symbol/reference lookups, and RRF ranking against live PostgreSQL 16 + `pgvector`
+
 ---
 
 ## Files Created / Modified
@@ -113,6 +128,12 @@
   - Phase 2.2:
     - Modified: `pyproject.toml`, `src/repomedic/modules/indexing/__init__.py`
     - Created: `src/repomedic/modules/indexing/ast_parser.py`, `tests/test_ast_extraction.py`
+  - Phase 2.3:
+    - Modified: `src/repomedic/core/config.py`, `src/repomedic/modules/indexing/__init__.py`, `apps/workers/indexer_worker.py`
+    - Created: `src/repomedic/modules/indexing/embeddings.py`, `src/repomedic/modules/indexing/indexer.py`, `src/repomedic/modules/indexing/worker_handler.py`, `tests/test_embeddings.py`, `tests/test_indexing_pipeline_integration.py`
+  - Phase 2.4:
+    - Modified: `src/repomedic/modules/indexing/__init__.py`
+    - Created: `src/repomedic/modules/indexing/retrieval.py`, `tests/test_retrieval_rrf.py`, `tests/test_retrieval_integration.py`
 - **Workers (`apps/workers/`):** `Dockerfile`, `indexer_worker.py`, `agent_worker.py`
 - **Frontend (`apps/web/`):** Next.js 16 scaffold (`package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`)
 - **Infra (`infra/`):** `postgres/init.sql`, `sandbox/Dockerfile.python-base`
@@ -120,6 +141,29 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 2.4 Backend (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 59 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\pytest.exe -v -m "not integration"` | `0` | `197 passed, 45 deselected in 3.61s` |
+| `.\.venv\Scripts\pytest.exe -v` | `0` | `242 passed in 14.28s` |
+
+- Live cleanup check verified `0` stray DB rows across all 13 public tables and `0` stray Redis keys (`KEYS *` empty).
+
+### Phase 2.3 Backend & Indexer Worker (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 56 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\pytest.exe -v -m "not integration"` | `0` | `186 passed, 41 deselected in 4.46s` |
+| `.\.venv\Scripts\pytest.exe -v` | `0` | `227 passed in 10.53s` |
+| `.\.venv\Scripts\python.exe ..\workers\indexer_worker.py --check` | `0` | `ready: true` (`postgres: ok`, `pgvector_enabled: true`, `redis: ok`, `HashEmbeddingProvider` / `hash-embedding-v1`) |
+
+- Live cleanup check verified `0` stray DB rows across all 13 public tables and `0` stray Redis keys (`KEYS *` empty).
 
 ### Phase 2.2 Backend (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |
@@ -239,14 +283,21 @@
     - Installed `tree-sitter==0.27.0` and `tree-sitter-python==0.25.0`; both passed `mypy --strict` natively with zero `# type: ignore` suppressions.
     - Chunks are sliced as full 1-indexed source lines (`start_line`..`end_line` inclusive) so indentation stays uniform and aligns 1:1 with future `get_file` windows.
     - Call receivers that are themselves attribute expressions (e.g., `decimal.Decimal(...)`, `self._apply_rate(...)`) are emitted strictly as `CALL` references without duplicating the immediate callee as an `ATTRIBUTE` reference.
+12. **Phase 2.3 Indexing Pipeline & Worker notes:**
+    - `GeminiEmbeddingProvider` authenticates exclusively via the `x-goog-api-key` header and redacts the key from any error preview text.
+    - `indexer_worker.py` uses `GeminiEmbeddingProvider` when `GEMINI_API_KEY` is non-empty and falls back to deterministic offline `HashEmbeddingProvider` (`hash-embedding-v1`) for local development/testing.
+    - `worker_consumer.py` remains untouched so all Phase 1 worker tests remain backwards-compatible.
+13. **Phase 2.4 Retrieval & Git state notes:**
+    - Slices 2.3 and 2.4 are both currently uncommitted on branch `phase-2/indexing-pipeline-and-worker` (base `80da726`); commit Slices 2.3 and 2.4 before starting Phase 3.
+    - All lexical search uses `plainto_tsquery('english', query)` (never raw `to_tsquery`), and all `LIKE` patterns (`path_prefix` and symbol suffix matching) escape `\`, `%`, and `_` with `ESCAPE '\'`.
 
 ---
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 2.3 — Embedding Provider, Idempotent Commit-Pinned Indexing Pipeline & Indexer Worker Wiring** (see [`PHASES.md`](PHASES.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), and [`adr/0002-model-providers-and-embedding-strategy.md`](adr/0002-model-providers-and-embedding-strategy.md)):
+Begin **Phase 3 — Controlled Tooling & Agent Orchestration Engine** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), and [`adr/0002-model-providers-and-embedding-strategy.md`](adr/0002-model-providers-and-embedding-strategy.md)):
 
-1. Implement typed `EmbeddingProvider` protocol, deterministic offline `HashEmbeddingProvider` (768-dim normalized), and Gemini `gemini-embedding-001` (`output_dimensionality=768`) HTTP provider with retry/backoff.
-2. Implement idempotent commit-pinned indexing pipeline (`index_snapshot`) persisting `repo_snapshots`, `code_chunks`, and `code_symbols` using `materialize_snapshot` + `extract_snapshot_ast` (skipping re-index when `READY` for the same `(repository_id, commit_sha)` unless forced).
-3. Wire `apps/workers/indexer_worker.py` to execute indexing for `repomedic.indexing` jobs and record state transitions / `run_events`.
-4. Add unit & live PostgreSQL/Redis integration tests verifying idempotent re-indexing, deterministic `commit_sha` isolation, and worker end-to-end execution (leaving hybrid RRF retrieval queries for Slice 2.4).
+1. Commit Slices 2.3 and 2.4 on `phase-2/indexing-pipeline-and-worker` (or merge Phase 2 to `main` first).
+2. Implement the typed Pydantic v2 tool registry for the 8 controlled tools (`search_code`, `get_file`, `get_symbol`, `get_references`, `apply_patch`, `inspect_diff`, `run_tests`, `run_command`) with `<untrusted_data>` framing and a mocked sandbox adapter prior to Phase 4.
+3. Implement the typed `LLMProvider` abstraction (Gemini primary → Grok xAI fallback per ADR-0002) with token & USD cost accounting per call.
+4. Implement the bounded agent orchestrator with `max_steps = 15`, hard token/USD budget, wall-clock timeout, duplicate tool-call loop detector, structured Root-Cause Confidence Gate, and full `run_steps` / `run_events` persistence.

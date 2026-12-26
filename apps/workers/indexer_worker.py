@@ -1,4 +1,4 @@
-"""RepoMedic indexer worker with Phase 1 Redis Streams consumption."""
+"""RepoMedic indexer worker consuming `repomedic.indexing` jobs from Redis Streams."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import contextlib
 import os
 import signal
 import socket
+from pathlib import Path
 
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -16,25 +17,42 @@ from repomedic.core.config import get_settings
 from repomedic.core.db import check_postgres_health, create_db_engine, create_session_factory
 from repomedic.core.logging import configure_logging, get_logger
 from repomedic.core.redis import check_redis_health, create_redis_client
-from repomedic.core.streams import TOPIC_INDEXING, RawStreamMessage
-from repomedic.modules.runs.worker_consumer import (
-    WorkerStreamSpec,
-    consume_once,
-    process_raw_message,
-    run_worker_loop,
+from repomedic.core.streams import (
+    TOPIC_INDEXING,
+    RawStreamMessage,
+    ensure_consumer_group,
+    read_group_messages,
+    reclaim_stale_messages,
 )
+from repomedic.modules.indexing import (
+    EmbeddingProvider,
+    GeminiEmbeddingProvider,
+    HashEmbeddingProvider,
+    handle_indexing_message,
+)
+from repomedic.modules.runs.worker_consumer import WorkerStreamSpec
 
 INDEXER_GROUP = "indexer-workers"
 INDEXER_SPEC = WorkerStreamSpec(
     worker_name="indexer",
     stream=TOPIC_INDEXING,
     group=INDEXER_GROUP,
-    event_type="worker.indexing_job_received",
+    event_type="worker.indexing_completed",
 )
 
 
 def _default_consumer_name() -> str:
     return f"indexer-{socket.gethostname()}-{os.getpid()}"
+
+
+def _build_embedding_provider() -> EmbeddingProvider:
+    settings = get_settings().app
+    if settings.gemini_api_key and settings.gemini_api_key.strip():
+        return GeminiEmbeddingProvider(
+            api_key=settings.gemini_api_key,
+            model_name=settings.embedding_model,
+        )
+    return HashEmbeddingProvider()
 
 
 async def process_message(
@@ -44,15 +62,78 @@ async def process_message(
     *,
     consumer: str | None = None,
     spec: WorkerStreamSpec = INDEXER_SPEC,
+    cache_root: Path | None = None,
+    embedding_provider: EmbeddingProvider | None = None,
 ) -> bool:
     """Process one indexing stream message and XACK only after DB commit."""
-    return await process_raw_message(
+    resolved_cache_root = (
+        cache_root if cache_root is not None else Path(get_settings().app.snapshot_cache_dir)
+    )
+    resolved_provider = (
+        embedding_provider if embedding_provider is not None else _build_embedding_provider()
+    )
+    return await handle_indexing_message(
         session_factory=session_factory,
         redis_client=redis_client,
         raw_message=raw_message,
         spec=spec,
         consumer=consumer or _default_consumer_name(),
+        cache_root=resolved_cache_root,
+        embedding_provider=resolved_provider,
     )
+
+
+async def consume_indexing_once(
+    *,
+    session_factory: async_sessionmaker[AsyncSession],
+    redis_client: Redis,
+    spec: WorkerStreamSpec,
+    consumer: str,
+    cache_root: Path,
+    embedding_provider: EmbeddingProvider,
+    count: int = 10,
+    block_ms: int = 500,
+    reclaim_stale: bool = True,
+) -> int:
+    """Reclaim stale entries (if enabled), read new entries, and index one batch."""
+    await ensure_consumer_group(redis_client, spec.stream, spec.group)
+    messages: list[RawStreamMessage] = []
+    if reclaim_stale:
+        messages.extend(
+            await reclaim_stale_messages(
+                redis_client,
+                stream=spec.stream,
+                group=spec.group,
+                consumer=consumer,
+                min_idle_time_ms=spec.claim_idle_ms,
+                count=count,
+            )
+        )
+    if len(messages) < count:
+        messages.extend(
+            await read_group_messages(
+                redis_client,
+                stream=spec.stream,
+                group=spec.group,
+                consumer=consumer,
+                count=count - len(messages),
+                block_ms=block_ms,
+            )
+        )
+
+    processed = 0
+    for raw_message in messages:
+        if await handle_indexing_message(
+            session_factory=session_factory,
+            redis_client=redis_client,
+            raw_message=raw_message,
+            spec=spec,
+            consumer=consumer,
+            cache_root=cache_root,
+            embedding_provider=embedding_provider,
+        ):
+            processed += 1
+    return processed
 
 
 async def run(
@@ -69,6 +150,8 @@ async def run(
     engine = create_db_engine(settings.app.database_url)
     redis_client = create_redis_client(settings.app.redis_url)
     resolved_consumer = consumer or _default_consumer_name()
+    cache_root = Path(settings.app.snapshot_cache_dir)
+    embedding_provider = _build_embedding_provider()
 
     try:
         timeout = settings.app.readiness_timeout_seconds
@@ -82,6 +165,8 @@ async def run(
             worker="indexer",
             postgres=pg_health.model_dump(),
             redis=redis_health.model_dump(),
+            embedding_provider=type(embedding_provider).__name__,
+            embedding_model=embedding_provider.model_name,
             ready=all_ok,
         )
 
@@ -93,11 +178,13 @@ async def run(
 
         session_factory = create_session_factory(engine)
         if once:
-            processed = await consume_once(
+            processed = await consume_indexing_once(
                 session_factory=session_factory,
                 redis_client=redis_client,
                 spec=INDEXER_SPEC,
                 consumer=resolved_consumer,
+                cache_root=cache_root,
+                embedding_provider=embedding_provider,
             )
             logger.info(
                 "worker_once_completed",
@@ -120,14 +207,19 @@ async def run(
             stream=INDEXER_SPEC.stream,
             group=INDEXER_SPEC.group,
             consumer=resolved_consumer,
+            embedding_provider=type(embedding_provider).__name__,
+            embedding_model=embedding_provider.model_name,
         )
-        await run_worker_loop(
-            session_factory=session_factory,
-            redis_client=redis_client,
-            spec=INDEXER_SPEC,
-            consumer=resolved_consumer,
-            stop_event=stop_event,
-        )
+        await ensure_consumer_group(redis_client, INDEXER_SPEC.stream, INDEXER_SPEC.group)
+        while not stop_event.is_set():
+            await consume_indexing_once(
+                session_factory=session_factory,
+                redis_client=redis_client,
+                spec=INDEXER_SPEC,
+                consumer=resolved_consumer,
+                cache_root=cache_root,
+                embedding_provider=embedding_provider,
+            )
         return 0
     finally:
         await redis_client.aclose()

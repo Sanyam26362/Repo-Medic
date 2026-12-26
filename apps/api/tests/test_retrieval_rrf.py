@@ -1,0 +1,96 @@
+"""Offline unit tests for RRF fusion math and path prefix sanitization."""
+
+from __future__ import annotations
+
+import math
+import uuid
+
+import pytest
+
+from repomedic.modules.indexing import (
+    DEFAULT_RRF_K,
+    RetrievalError,
+    escape_like,
+    fuse_rrf_rankings,
+    normalize_path_prefix,
+)
+
+
+def test_fuse_rrf_rankings_exact_math_and_consensus_boost() -> None:
+    id_both = uuid.uuid4()
+    id_vec_only = uuid.uuid4()
+    id_lex_only = uuid.uuid4()
+
+    fused = fuse_rrf_rankings(
+        vector_ids=[id_both, id_vec_only],
+        lexical_ids=[id_both, id_lex_only],
+        k=DEFAULT_RRF_K,
+    )
+
+    assert set(fused.keys()) == {id_both, id_vec_only, id_lex_only}
+    assert math.isclose(fused[id_both].rrf_score, (1.0 / 61.0) + (1.0 / 61.0), abs_tol=1e-12)
+    assert fused[id_both].vector_rank == 1
+    assert fused[id_both].lexical_rank == 1
+
+    assert math.isclose(fused[id_vec_only].rrf_score, 1.0 / 62.0, abs_tol=1e-12)
+    assert fused[id_vec_only].vector_rank == 2
+    assert fused[id_vec_only].lexical_rank is None
+
+    assert math.isclose(fused[id_lex_only].rrf_score, 1.0 / 62.0, abs_tol=1e-12)
+    assert fused[id_lex_only].vector_rank is None
+    assert fused[id_lex_only].lexical_rank == 2
+
+    # Consensus hit beats single-ranker hits, including a #1-only hit with lower rank elsewhere.
+    single_top = uuid.uuid4()
+    fused_compare = fuse_rrf_rankings(
+        vector_ids=[single_top, id_both],
+        lexical_ids=[id_both],
+        k=60,
+    )
+    assert fused_compare[id_both].rrf_score > fused_compare[single_top].rrf_score
+
+
+def test_fuse_rrf_rankings_disjoint_deduplicates_and_validates_k() -> None:
+    id_a = uuid.uuid4()
+    id_b = uuid.uuid4()
+
+    fused = fuse_rrf_rankings(
+        vector_ids=[id_a, id_a],
+        lexical_ids=[id_b],
+        k=10,
+    )
+    assert fused[id_a].vector_rank == 1
+    assert fused[id_a].lexical_rank is None
+    assert math.isclose(fused[id_a].rrf_score, 1.0 / 11.0, abs_tol=1e-12)
+    assert fused[id_b].vector_rank is None
+    assert fused[id_b].lexical_rank == 1
+    assert math.isclose(fused[id_b].rrf_score, 1.0 / 11.0, abs_tol=1e-12)
+
+    with pytest.raises(ValueError, match="rrf k must be >= 1"):
+        fuse_rrf_rankings([id_a], [id_b], k=0)
+    with pytest.raises(ValueError, match="rrf k must be >= 1"):
+        fuse_rrf_rankings([id_a], [id_b], k=-5)
+
+
+def test_normalize_path_prefix_and_escape_like() -> None:
+    assert normalize_path_prefix("src/billing_v1/") == "src/billing_v1/"
+    assert normalize_path_prefix("./src\\billing_v1/tax.py") == "src/billing_v1/tax.py"
+    assert escape_like("src/a_b%c\\d.py") == r"src/a\_b\%c\\d.py"
+
+
+@pytest.mark.parametrize(
+    "bad_prefix",
+    [
+        "",
+        "   ",
+        "./",
+        "../escape",
+        "src/../../escape",
+        "/abs/path",
+        "\\abs\\path",
+        "src/mod\x00.py",
+    ],
+)
+def test_normalize_path_prefix_rejects_unsafe_values(bad_prefix: str) -> None:
+    with pytest.raises(RetrievalError):
+        normalize_path_prefix(bad_prefix)
