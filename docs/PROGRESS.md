@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 7 In Progress — Slices 7.1–7.2 Complete — Ready for Phase 7 Slice 7.3**
+**Phase 7 In Progress — Slices 7.1–7.3 Complete — Ready for Phase 7 Slice 7.4**
 
 - Last updated: `2026-12-26`
-- Branch: `phase-7/adversarial-prompt-injection-suite` (Slice 7.1 staged; Slice 7.2 unstaged)
+- Branch: `phase-7/worker-crash-recovery-drills` (uncommitted Phase 7 Slice 7.3)
 
 ---
 
@@ -256,6 +256,16 @@
 - [x] Created live Docker adversarial integration suite `apps/api/tests/test_sandbox_adversarial_integration.py` (7 `@pytest.mark.integration` tests against `repomedic-sandbox-python:latest` on Docker Engine `29.8.0`): breakout & privilege-escalation resistance (UID/GID `10001`, `CapEff==0`, `CapPrm==0`, `NoNewPrivs==1`, no Docker socket, `setuid(0)` `PermissionError`, `/`/`/etc`/`/workspace` read-only, `/tmp` `noexec` blocking script execution, DNS/TCP/RAW socket failures); fork-bomb containment (`pids_limit=32`); OOM kill without swap (`memory_limit="64m"`, `exit_code == 137`); `/tmp` tmpfs size cap (`tmpfs_size="8m"`, `ENOSPC`); live output-flood truncation (`> 450 KiB` bounded to `<= MAX_STREAM_BYTES + 128` with marker); host secret absence across `os.environ`, `/proc/self/environ`, and `git` commands (all 6 sentinels absent); and live symlink-escape rejection (`PathEscapeError` before container creation) — all verifying `0` remaining containers and `0` leaked `repomedic-sbx-*` temp dirs
 - [x] No production bugs discovered in `modules/sandbox/` during Slice 7.2 red-teaming; `security.py`, `workspace.py`, and `docker_runner.py` remained unmodified
 
+### Part 29 — Phase 7.3 Worker Kill & Restart Recovery Drills (`XAUTOCLAIM` & Idempotency)
+- [x] Created live crash-recovery drill suite `apps/api/tests/test_worker_crash_recovery_integration.py` (6 `@pytest.mark.integration` drills against live Postgres 16 + `pgvector` + Redis 7 using unique per-test streams/groups with `claim_idle_ms=50`, leaving production `INDEXER_SPEC`/`AGENT_SPEC` untouched):
+  - **Drill 1:** Indexer mid-embedding `BaseException` crash (`QUEUED -> INDEXING`, `XPENDING == 1`, `0` `repomedic.runs` outbox rows) → `XAUTOCLAIM` reclamation by `indexer-alive-2` → `RETRIEVING`, snapshot linked, exactly `1` `repomedic.runs` outbox row, `XPENDING == 0`
+  - **Drill 2:** Real OS subprocess hard-kill (`proc.kill()` on Windows via `subprocess.Popen`) after `XREADGROUP` + `QUEUED -> INDEXING` commit (`XPENDING == 1` under `indexer-subprocess-dead`) → restart reclamation by `indexer-restart-2` via `XAUTOCLAIM` → `RETRIEVING`, `XPENDING == 0`
+  - **Drill 3:** Agent mid-`DIAGNOSING` crash after tool/LLM steps persisted (`Run.state == DIAGNOSING`, `XPENDING == 1`, `RunStep` count `>= 2`) → `XAUTOCLAIM` recovery by `agent-alive-2` → contiguous `RunStep.step_number` `1..N`, strictly cumulative `steps_used`/`tokens_used`/`cost_usd`, exactly `1` PR in Postgres & `FakeGitHubClient`, `PR_CREATED`, `XPENDING == 0`
+  - **Drill 4:** Agent crash after GitHub PR #1 creation and before DB TX 2 commit (`Run.state == VERIFYING`, `0` DB `PullRequest` rows, `1` PR in `FakeGitHubClient`, `XPENDING == 1`) → `XAUTOCLAIM` resume straight from verified `Patch` (`0` extra LLM/sandbox calls), adopts PR #1 without creating a duplicate, commits `PullRequest` + `PR_CREATED`, `XPENDING == 0`
+  - **Drill 5:** Agent crash after `PR_CREATED` commit and before `XACK` (`XPENDING == 1`) → `XAUTOCLAIM` detects terminal `PR_CREATED`, skips orchestrator/sandbox/GitHub (`0` calls), `XACK`s (`XPENDING == 0`), unchanged `Run.version`, exactly `1` PR
+  - **Drill 6:** `OutboxRelay` lease expiry (`lease_seconds=1`, crash before `XADD` → `attempts == 1`, re-leased after expiry) + crash after `XADD` before `_finalize_batch` (2 duplicate entries on stream) → worker consumes both, second skips idempotently, `XPENDING == 0`, exactly `1` `RepoSnapshot` row and `1` `repomedic.runs` outbox row
+- [x] No production bugs discovered in `outbox.py`, `worker_consumer.py`, `worker_handler.py`, `orchestrator.py`, `pr_service.py`, or `apps/workers/` during Slice 7.3 drills
+
 ---
 
 ## Files Created / Modified
@@ -334,6 +344,8 @@
     - Created: `tests/test_adversarial_prompt_injection.py`, `tests/test_adversarial_prompt_injection_integration.py`
   - Phase 7.2:
     - Created: `tests/test_sandbox_adversarial_unit.py`, `tests/test_sandbox_adversarial_integration.py`
+  - Phase 7.3:
+    - Created: `tests/test_worker_crash_recovery_integration.py`
 - **Workers (`apps/workers/`):** `Dockerfile`, `indexer_worker.py`, `agent_worker.py`
 - **Frontend (`apps/web/`):**
   - Phase 0 scaffold: `package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`
@@ -345,6 +357,21 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 7.3 Worker Kill & Restart Recovery Drills (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `docker compose config --quiet` | `0` | Valid |
+| `docker compose --profile workers config --quiet` | `0` | Valid |
+| `.\.venv\Scripts\alembic.exe check` | `0` | `No new upgrade operations detected.` |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 111 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\pytest.exe -v tests/test_worker_crash_recovery_integration.py` | `0` | `6 passed in 14.81s` |
+| `.\.venv\Scripts\pytest.exe -q -m "not integration"` | `0` | `604 passed, 104 deselected in 11.11s` |
+| `docker ps -a --filter label=repomedic.sandbox=true --format "{{.ID}} {{.Status}}"` | `0` | Empty (zero leaked sandbox containers) |
+
+- Live cleanup check verified `0` stray DB rows across all 13 public tables (`DB_TABLES=13 DB_NONZERO={}`), `0` stray Redis keys (`REDIS_KEYS=0 []`), and LF line endings (`CRLF_FILES= []`) on `test_worker_crash_recovery_integration.py`.
 
 ### Phase 7.2 Container Breakout, Fork-Bomb, OOM, Symlink-Escape & Secret-Leak Suite (`apps/api`, Docker Engine `29.8.0`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |
@@ -752,7 +779,7 @@
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 7 — Security Hardening, Failure Testing & Reliability Drills (Slice 7.3)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
+Begin **Phase 7 — Security Hardening, Failure Testing & Reliability Drills (Slice 7.4)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
 
-1. Build worker kill & restart recovery drills verifying Redis Streams `XAUTOCLAIM` reclamation, idempotent state-machine resumption, and zero duplicate PRs or corrupted state for both `indexer_worker` and `agent_worker`.
-2. Follow with Slice 7.4 (rate limits, structured alert hooks, OpenTelemetry trace export, and GitHub router/auth hardening).
+1. Implement API rate limiting, structured alert hooks (e.g., DLQ, repeated failures, budget/timeout spikes), OpenTelemetry trace export verification, and GitHub router/auth hardening.
+2. Verify all Phase 7 exit gates across backend, workers, and Docker Compose before advancing to Phase 8 (Benchmarking & Ablation Study).
