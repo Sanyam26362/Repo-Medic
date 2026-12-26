@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 6 In Progress — Slice 6.2 Complete — Ready for Phase 6 Slice 6.3**
+**Phase 6 In Progress — Slice 6.3 Complete — Ready for Phase 6 Slice 6.4**
 
 - Last updated: `2026-12-26`
-- Branch: `phase-6/observability-read-apis-and-types` (uncommitted Phase 6 Slice 6.2)
+- Branch: `phase-6/web-repos-and-runs-views` (uncommitted Phase 6 Slice 6.3)
 
 ---
 
@@ -228,6 +228,12 @@
 - [x] Refactored `apps/web/src/lib/api.ts` to re-export generated types from `./api-types.generated`, keep `fetchHealth`/`fetchReadiness` compatible with `system-health-card.tsx`, and add `ApiError`, `listRepositories`, `createRepository`, `getRepository`, `listRepoSnapshots`, `listRuns`, `getRun`, `getRunIssue`, `listRunSteps`, `listRunPatches`, `listRunEvents`, `getRunPullRequest` (returns `null` on `404`), `listEvalRuns`, `getEvalRun`, and `buildRunEventsStreamUrl` (zero `any`, zero forbidden imports)
 - [x] Added offline unit tests (`apps/api/tests/test_observability_api_unit.py`, 20 tests) and live Postgres 16 integration tests (`apps/api/tests/test_observability_api_integration.py`, 1 comprehensive test covering ordering, filtering, pagination, `verification_logs` round-trip, empty lists, `404`s, and clean teardown)
 
+### Part 25 — Phase 6.3 Thin Next.js 16 Dashboard Views: Overview, Repositories (`/repos`), and Runs Queue (`/runs`)
+- [x] Added shared pure formatters (`apps/web/src/lib/format.ts`: `shortSha`, `formatCostUsd`, `formatTokens`, `formatTimestamp`) and exhaustive dark-theme badges (`apps/web/src/components/status-badge.tsx`: `RunStateBadge` for all 11 `RunState` values and `SnapshotStatusBadge` for all 4 `SnapshotStatus` values)
+- [x] Updated `apps/web/src/components/sidebar.tsx` footer (`6 / 8`, `Phase 6 · Observability`) and `apps/web/src/app/page.tsx` with header badge and live TanStack Query `OverviewMetrics` (`apps/web/src/components/overview-metrics.tsx`) showing Registered Repositories, Total Runs, Active Runs, and PRs Created alongside `SystemHealthCard`
+- [x] Implemented Repositories & Commit-Pinned Snapshots view (`apps/web/src/components/repos-view.tsx`, `apps/web/src/app/repos/page.tsx`): repository cards with `owner/name`, `default_branch`, `test_command`, `installation_id` (or webhook backfill indicator), protected-path badges, `/runs?repository_id=<id>` link, collapsible "Register Repository" form (`useMutation(createRepository)` with positive-integer `installation_id` validation, `ApiError.detail` surfacing on `409`/`422`, query invalidation + reset), and lazy-fetched expandable Snapshots panel (`listRepoSnapshots` with `SnapshotStatus` filter)
+- [x] Implemented Runs Queue view (`apps/web/src/components/runs-view.tsx`, Server Component `apps/web/src/app/runs/page.tsx` wrapping `<RunsView />` in `<Suspense>` for `cacheComponents: true`): reads initial `repository_id`/`state` query params via `useSearchParams()`, polls `listRuns` every `5_000`ms alongside `listRepositories` name lookup, filter toolbar, Refresh, Previous/Next pagination, steps/tokens/cost meters, timestamps, and links to `/runs/${run.id}`
+
 ---
 
 ## Files Created / Modified
@@ -302,12 +308,24 @@
     - Modified: `src/repomedic/modules/repos/schemas.py`, `src/repomedic/modules/repos/router.py`, `src/repomedic/modules/issues/__init__.py`, `src/repomedic/modules/runs/schemas.py`, `src/repomedic/modules/runs/router.py`, `src/repomedic/modules/evals/__init__.py`, `src/repomedic/main.py`, `apps/web/src/lib/api.ts`
     - Created: `src/repomedic/modules/issues/schemas.py`, `src/repomedic/modules/evals/schemas.py`, `src/repomedic/modules/evals/router.py`, `tests/test_observability_api_unit.py`, `tests/test_observability_api_integration.py`, `apps/web/src/lib/api-types.generated.ts`
 - **Workers (`apps/workers/`):** `Dockerfile`, `indexer_worker.py`, `agent_worker.py`
-- **Frontend (`apps/web/`):** Next.js 16 scaffold (`package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`)
+- **Frontend (`apps/web/`):**
+  - Phase 0 scaffold: `package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`
+  - Phase 6.2: `src/lib/api-types.generated.ts`, updated `src/lib/api.ts`
+  - Phase 6.3: created `src/lib/format.ts`, `src/components/status-badge.tsx`, `src/components/overview-metrics.tsx`, `src/components/repos-view.tsx`, `src/components/runs-view.tsx`; modified `src/components/sidebar.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`
 - **Infra (`infra/`):** `postgres/init.sql`, `sandbox/Dockerfile.python-base`
 
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 6.3 Overview, `/repos`, and `/runs` Views (`apps/web`, Node v24.8.0 / Next.js `16.5.3`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `docker compose config --quiet` | `0` | Valid |
+| `docker compose --profile workers config --quiet` | `0` | Valid |
+| `npm run typecheck` (`apps/web`) | `0` | `tsc --noEmit` passed |
+| `npm run lint` (`apps/web`) | `0` | `eslint` passed |
+| `npm run build` (`apps/web`) | `0` | Next.js `16.5.3` (Turbopack) compiled & prerendered 7/7 static pages (`/`, `/_not-found`, `/evals`, `/repos`, `/runs`) with zero warnings |
 
 ### Phase 6.2 Read-Only Observability Endpoints & OpenAPI TypeScript Client (`apps/api` & `apps/web`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |
@@ -661,7 +679,7 @@
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 6 — Real-Time Observability & Next.js Dashboard (Slice 6.3)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), and [`adr/0003-sse-streaming-and-observability-api.md`](adr/0003-sse-streaming-and-observability-api.md)):
+Begin **Phase 6 — Real-Time Observability & Next.js Dashboard (Slice 6.4)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), and [`adr/0003-sse-streaming-and-observability-api.md`](adr/0003-sse-streaming-and-observability-api.md)):
 
-1. Build the **Overview**, **Repositories (`/repos`)**, and **Runs (`/runs`)** thin Next.js 16 dashboard views using TanStack Query and the generated OpenAPI client in `apps/web/src/lib/api.ts`.
-2. Follow with Slice 6.4 for the **Live Run Trace & Diff/Verification Inspector (`/runs/[id]`)** and **Benchmark Dashboard (`/evals`)**.
+1. Build the **Live Run Trace & Diff/Verification Inspector (`/runs/[id]`)** wired to `GET /api/runs/{run_id}/events/stream` (`EventSource` with `Last-Event-ID` reconnect behavior), `steps`, `patches`, `issue`, and `pull-request`.
+2. Build the **Benchmark Dashboard (`/evals`)** wired to `GET /api/evals` and `GET /api/evals/{eval_run_id}`, and verify all Phase 6 Exit Gates.

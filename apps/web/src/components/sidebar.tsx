@@ -56,10 +56,10 @@ export function Sidebar() {
         <div className="flex items-center justify-between">
           <span>Phase</span>
           <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-zinc-300">
-            0 / 8
+            6 / 8
           </span>
         </div>
-        <p className="mt-1.5 text-zinc-500">Python + Pytest v1 Scope</p>
+        <p className="mt-1.5 text-zinc-500">Phase 6 · Observability</p>
       </div>
     </aside>
   );

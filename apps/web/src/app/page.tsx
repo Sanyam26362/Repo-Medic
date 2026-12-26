@@ -1,11 +1,12 @@
+import { OverviewMetrics } from "@/components/overview-metrics";
 import { SystemHealthCard } from "@/components/system-health-card";
 
 export default function OverviewPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-8">
       <header className="space-y-2">
-        <div className="inline-flex items-center rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
-          Phase 0 · Infrastructure Ready
+        <div className="inline-flex items-center rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium uppercase tracking-wider text-emerald-300">
+          Phase 6 · Observability Dashboard
         </div>
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-50">
           RepoMedic Control Plane
@@ -16,6 +17,8 @@ export default function OverviewPage() {
           contracts.
         </p>
       </header>
+
+      <OverviewMetrics />
 
       <SystemHealthCard />
 
