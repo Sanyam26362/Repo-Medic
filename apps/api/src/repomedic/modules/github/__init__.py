@@ -1,1 +1,65 @@
-"""GitHub domain module (Phase 1, 5): HMAC webhooks, delivery idempotency, and PR pipeline."""
+"""GitHub domain module (Phase 1, 5): HMAC webhooks, App auth, REST client, and PR pipeline."""
+
+from repomedic.modules.github.auth import (
+    DEFAULT_JWT_CLOCK_SKEW_SECONDS,
+    DEFAULT_JWT_TTL_SECONDS,
+    DEFAULT_TOKEN_REFRESH_MARGIN_SECONDS,
+    GITHUB_ACCEPT_HEADER,
+    GITHUB_API_VERSION,
+    GITHUB_USER_AGENT,
+    InstallationToken,
+    InstallationTokenManager,
+    generate_app_jwt,
+    load_github_app_private_key,
+    redact_secret,
+)
+from repomedic.modules.github.client import (
+    FakeGitHubClient,
+    GitHubBranchRef,
+    GitHubCheckRun,
+    GitHubClient,
+    GitHubCommit,
+    GitHubPullRequest,
+    GitHubTreeEntry,
+    HttpxGitHubClient,
+    build_github_client,
+)
+from repomedic.modules.github.errors import (
+    GitHubAPIError,
+    GitHubAuthError,
+    GitHubConfigurationError,
+    GitHubConflictError,
+    GitHubError,
+    GitHubNotFoundError,
+    GitHubRateLimitError,
+)
+
+__all__ = [
+    "DEFAULT_JWT_CLOCK_SKEW_SECONDS",
+    "DEFAULT_JWT_TTL_SECONDS",
+    "DEFAULT_TOKEN_REFRESH_MARGIN_SECONDS",
+    "FakeGitHubClient",
+    "GITHUB_ACCEPT_HEADER",
+    "GITHUB_API_VERSION",
+    "GITHUB_USER_AGENT",
+    "GitHubAPIError",
+    "GitHubAuthError",
+    "GitHubBranchRef",
+    "GitHubCheckRun",
+    "GitHubClient",
+    "GitHubCommit",
+    "GitHubConfigurationError",
+    "GitHubConflictError",
+    "GitHubError",
+    "GitHubNotFoundError",
+    "GitHubPullRequest",
+    "GitHubRateLimitError",
+    "GitHubTreeEntry",
+    "HttpxGitHubClient",
+    "InstallationToken",
+    "InstallationTokenManager",
+    "build_github_client",
+    "generate_app_jwt",
+    "load_github_app_private_key",
+    "redact_secret",
+]

@@ -51,6 +51,23 @@ class AppSettings(BaseSettings):
         default=None,
         description="HMAC-SHA256 shared secret for verifying X-Hub-Signature-256 on webhooks.",
     )
+    github_app_id: int | None = Field(
+        default=None,
+        ge=1,
+        description="GitHub App numeric ID used as the RS256 JWT issuer (`iss`).",
+    )
+    github_app_private_key_path: str | None = Field(
+        default=None,
+        description="Path to the GitHub App RSA private key PEM file. Never log or expose.",
+    )
+    github_app_private_key_pem: str | None = Field(
+        default=None,
+        description="Inline GitHub App RSA private key PEM (supports \\n). Never log or expose.",
+    )
+    github_api_base_url: str = Field(
+        default="https://api.github.com",
+        description="Base URL for the GitHub REST API.",
+    )
     snapshot_cache_dir: str = Field(
         default=".repomedic_snapshots",
         description="Local directory for immutable commit-pinned read-only repository snapshots.",

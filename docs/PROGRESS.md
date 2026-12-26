@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 4 Complete — All Exit Gates Verified — Ready for Phase 5 Slice 5.1**
+**Phase 5 Slice 5.1 Complete — Ready for Phase 5 Slice 5.2**
 
 - Last updated: `2026-12-26`
-- Branch: `phase-4/worker-sandbox-wiring` (uncommitted Phase 4 Slice 4.3)
+- Branch: `phase-5/github-app-client-and-auth` (uncommitted Phase 5 Slice 5.1)
 
 ---
 
@@ -176,6 +176,15 @@
 - [x] Added live end-to-end Phase 4 integration tests (`apps/api/tests/test_phase4_worker_e2e_integration.py`, 2 tests against live Postgres 16 + `pgvector`, live Redis 7, and real `DockerSandboxAdapter` on `repomedic-sandbox-python:latest`): Outbox → Redis Streams → `agent_worker.process_message` → two-stage verification + idempotent redelivery, and real Docker regression-retry self-correction with `<untrusted_data source="verification_feedback">`
 - [x] **Phase 4 Exit Gates Verified:** Network access blocked (`network_mode="none"`), rootfs & `/workspace` read-only (only capped `tmpfs` `/tmp` writable), secret env vars completely absent, non-root UID/GID `10001:10001`, runaway tests killed on timeout with zero leaked containers, protected-file diffs (`.git/**`, `.github/workflows/**`, `Dockerfile*`, `.env*`) rejected before container creation, and Fail-to-Pass + Pass-to-Pass verdicts proven end-to-end through `agent_worker`
 
+### Part 19 — Phase 5.1 GitHub App RS256 Auth, Installation Token Manager & Typed REST Client
+- [x] Added `"PyJWT[crypto]>=2.10.0"` (`pyjwt-2.15.1`, `cryptography-51.0.1`) to `apps/api/pyproject.toml` and installed into `apps/api/.venv`
+- [x] Added GitHub App configuration strictly to `AppSettings` (`apps/api/src/repomedic/core/config.py`; `SandboxSettings` untouched): `github_app_id`, `github_app_private_key_path`, `github_app_private_key_pem`, `github_api_base_url`; updated commented Phase 5 placeholders in `.env.example` (LF preserved)
+- [x] Implemented typed error hierarchy in `apps/api/src/repomedic/modules/github/errors.py`: `GitHubError`, `GitHubConfigurationError`, `GitHubAuthError`, `GitHubNotFoundError`, `GitHubConflictError`, `GitHubRateLimitError` (`retry_after_seconds`), and `GitHubAPIError` (`status_code`)
+- [x] Implemented `apps/api/src/repomedic/modules/github/auth.py`: `redact_secret`, `load_github_app_private_key` (inline PEM with `\\n` normalization taking precedence over file path; validated via `cryptography` RSA key check without leaking PEM bytes), `generate_app_jwt` (RS256, `iss=str(app_id)`, `iat=ts-60`, `exp=ts+ttl_seconds` with `1 <= ttl <= 600`), `InstallationToken` (frozen, UTC-aware, redacted `__repr__`/`__str__`), `InstallationTokenManager` (per-installation `asyncio.Lock` coalescing, proactive refresh within `refresh_margin_seconds=120`, `invalidate`, `aclose()` respecting client ownership, redaction before truncation on HTTP error bodies)
+- [x] Implemented `apps/api/src/repomedic/modules/github/client.py`: frozen Pydantic v2 DTOs (`GitHubBranchRef`, `GitHubCommit`, `GitHubTreeEntry` with `sha=None` deletion, `GitHubPullRequest`, `GitHubCheckRun`), `GitHubClient` protocol (13 methods), `HttpxGitHubClient` (standard GitHub REST headers, `validate_commit_sha` reuse, strict path/ref validation & URL encoding, single `401` refresh retry, bounded exponential backoff on `5xx`/`httpx.TransportError`, explicit `429`/`403` rate-limit & `404`/`409`/`422` mapping, redaction before truncation & `from None` on transport errors, client/manager ownership tracking), deterministic in-memory `FakeGitHubClient`, and `build_github_client` factory
+- [x] Exported public symbols from `apps/api/src/repomedic/modules/github/__init__.py`
+- [x] Added 100% offline unit tests (`apps/api/tests/test_github_app_auth_and_client.py`, 19 tests using ephemeral RSA-2048 keys & `httpx.MockTransport`) — caught and fixed a real redaction-after-truncation bug where an echoed RS256 JWT > 300 chars could leak its prefix in `auth.py`/`client.py` (now redacts full response text before truncating to 300 chars, plus boundary regression check)
+
 ---
 
 ## Files Created / Modified
@@ -231,6 +240,9 @@
   - Phase 4.3:
     - Modified: `src/repomedic/modules/sandbox/docker_runner.py`, `src/repomedic/modules/sandbox/__init__.py`, `apps/workers/agent_worker.py`
     - Created: `tests/test_agent_worker_sandbox_unit.py`, `tests/test_phase4_worker_e2e_integration.py`
+  - Phase 5.1:
+    - Modified: `pyproject.toml`, `src/repomedic/core/config.py`, `src/repomedic/modules/github/__init__.py`, `.env.example`
+    - Created: `src/repomedic/modules/github/errors.py`, `src/repomedic/modules/github/auth.py`, `src/repomedic/modules/github/client.py`, `tests/test_github_app_auth_and_client.py`
 - **Workers (`apps/workers/`):** `Dockerfile`, `indexer_worker.py`, `agent_worker.py`
 - **Frontend (`apps/web/`):** Next.js 16 scaffold (`package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`)
 - **Infra (`infra/`):** `postgres/init.sql`, `sandbox/Dockerfile.python-base`
@@ -238,6 +250,20 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 5.1 GitHub App Auth & REST Client (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `docker compose config --quiet` | `0` | Valid |
+| `docker compose --profile workers config --quiet` | `0` | Valid |
+| `.\.venv\Scripts\alembic.exe check` | `0` | `No new upgrade operations detected.` |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 91 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\pytest.exe -v tests/test_github_app_auth_and_client.py` | `0` | `19 passed in 4.04s` |
+| `.\.venv\Scripts\pytest.exe -q -m "not integration"` | `0` | `418 passed, 69 deselected in 7.73s` |
+
+- LF line-ending check confirmed zero CRLF files (`CRLF_FILES=`) across all 8 created/modified Slice 5.1 files.
 
 ### Phase 4.3 Backend, Agent Worker & Full E2E (`apps/api`, Docker Engine `29.8.0`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |
@@ -500,7 +526,7 @@
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 5 — GitHub Integration & Evidence-Backed PR Pipeline (Slice 5.1)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
+Begin **Phase 5 — GitHub Integration & Evidence-Backed PR Pipeline (Slice 5.2)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
 
-1. Implement GitHub App JWT / installation token manager and strengthen webhook signature/delivery handling in `apps/api/src/repomedic/modules/github/`.
-2. Build branch creation from pinned `commit_sha`, validated patch + reproduction test commit, evidence-backed PR opening (root cause, diff summary, Fail-to-Pass & Pass-to-Pass `verification_logs`, confidence & cost audit trail), `VERIFYING -> PR_CREATED` transition, and PR status webhook tracking.
+1. Build branch creation from pinned `commit_sha`, validated patch + reproduction test commit via the Git Data API (`GitHubClient`), evidence-backed PR body generation (root cause, diff summary, Fail-to-Pass & Pass-to-Pass `verification_logs`, confidence & cost audit trail), and `PullRequest` persistence using `FakeGitHubClient` for offline tests.
+2. Follow with Slice 5.3/5.4: `VERIFYING -> PR_CREATED` transition wiring in `agent_worker` / publisher service, PR status webhook tracking (`pull_request`, `check_run`), and Phase 5 end-to-end exit gate verification.
