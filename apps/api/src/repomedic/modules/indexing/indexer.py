@@ -8,11 +8,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from opentelemetry.trace import StatusCode
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from repomedic.core.logging import get_logger
+from repomedic.core.telemetry import get_tracer, safe_span_attributes
 from repomedic.modules.indexing.ast_parser import extract_snapshot_ast
 from repomedic.modules.indexing.embeddings import (
     EmbeddingError,
@@ -25,6 +27,7 @@ from repomedic.modules.indexing.snapshot_store import materialize_snapshot, vali
 from repomedic.modules.repos.models import RepoSnapshot, SnapshotStatus
 
 logger = get_logger(__name__)
+tracer = get_tracer("repomedic.indexing")
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +85,52 @@ async def index_snapshot(
 
     Never holds a database transaction open across git subprocess or embedding API calls.
     """
+    with tracer.start_as_current_span(
+        "indexing.index_snapshot",
+        attributes=safe_span_attributes(
+            {
+                "repository_id": str(repository_id),
+                "commit_sha": commit_sha,
+                "force_reindex": force_reindex,
+                "embedding_model": embedding_provider.model_name,
+            }
+        ),
+    ) as span:
+        try:
+            result = await _index_snapshot_impl(
+                session_factory=session_factory,
+                repository_id=repository_id,
+                commit_sha=commit_sha,
+                source_url_or_path=source_url_or_path,
+                cache_root=cache_root,
+                embedding_provider=embedding_provider,
+                force_reindex=force_reindex,
+                timeout_seconds=timeout_seconds,
+                auth_token=auth_token,
+            )
+        except Exception as exc:
+            span.record_exception(exc)
+            span.set_status(StatusCode.ERROR, type(exc).__name__)
+            raise
+        span.set_attribute("snapshot_id", str(result.snapshot_id))
+        span.set_attribute("chunks_count", result.chunks_count)
+        span.set_attribute("symbols_count", result.symbols_count)
+        span.set_attribute("reused_existing", result.reused_existing)
+        return result
+
+
+async def _index_snapshot_impl(
+    *,
+    session_factory: async_sessionmaker[AsyncSession],
+    repository_id: uuid.UUID,
+    commit_sha: str,
+    source_url_or_path: str,
+    cache_root: Path,
+    embedding_provider: EmbeddingProvider,
+    force_reindex: bool = False,
+    timeout_seconds: float = 120.0,
+    auth_token: str | None = None,
+) -> IndexSnapshotResult:
     normalized_sha = validate_commit_sha(commit_sha)
     if embedding_provider.dimensions != EMBEDDING_DIMENSIONS:
         raise EmbeddingError(

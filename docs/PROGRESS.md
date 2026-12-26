@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 7 In Progress — Slices 7.1–7.3 Complete — Ready for Phase 7 Slice 7.4**
+**Phase 7 Complete — All Exit Gates Verified — Ready for Phase 8**
 
 - Last updated: `2026-12-26`
-- Branch: `phase-7/worker-crash-recovery-drills` (uncommitted Phase 7 Slice 7.3)
+- Branch: `phase-7/rate-limits-alerts-and-otel` (uncommitted Phase 7 Slice 7.4)
 
 ---
 
@@ -266,6 +266,16 @@
   - **Drill 6:** `OutboxRelay` lease expiry (`lease_seconds=1`, crash before `XADD` → `attempts == 1`, re-leased after expiry) + crash after `XADD` before `_finalize_batch` (2 duplicate entries on stream) → worker consumes both, second skips idempotently, `XPENDING == 0`, exactly `1` `RepoSnapshot` row and `1` `repomedic.runs` outbox row
 - [x] No production bugs discovered in `outbox.py`, `worker_consumer.py`, `worker_handler.py`, `orchestrator.py`, `pr_service.py`, or `apps/workers/` during Slice 7.3 drills
 
+### Part 30 — Phase 7.4 Rate Limits, Structured Alert Hooks, OpenTelemetry Export & Hardening Fixes
+- [x] Added Phase 7 config strictly to `AppSettings` (`apps/api/src/repomedic/core/config.py`; `SandboxSettings` untouched) and commented placeholders in `.env.example` (LF preserved): `rate_limit_enabled`, `rate_limit_window_seconds`, `rate_limit_webhook_requests`, `rate_limit_api_write_requests`, `max_sse_connections_per_run`, `max_sse_connections_total`, `alert_webhook_url`, `otel_exporter_otlp_endpoint`
+- [x] Implemented `apps/api/src/repomedic/core/rate_limit.py`: `RateLimitDecision`, `FixedWindowRateLimiter` (atomic Redis Lua `INCR` + `PEXPIRE` + `PTTL`, in-memory fixed-window fallback when `redis_client is None`, fail-open warning `rate_limit.redis_unavailable` on transient Redis errors), and `SSEConnectionLimiter` (bounded per-run and global concurrent slot tracker with guaranteed `release()` in `finally`); wired `429 Too Many Requests` + `Retry-After` + `rate_limit.exceeded` alerts onto `POST /webhooks/github`, `POST /api/repos`, and `GET /api/runs/{run_id}/events/stream`; initialized default limiters and alert dispatcher in `create_app()` and bound `redis_client` inside lifespan
+- [x] Implemented `apps/api/src/repomedic/core/alerts.py`: frozen Pydantic v2 `AlertEvent` with recursive secret-key redaction in `details`, `AlertSink` protocol, `StructuredLogAlertSink`, `WebhookAlertSink` (ownership-tracked `httpx` POST with short timeout), `RecordingAlertSink`, `AlertDispatcher` (best-effort fan-out swallowing sink errors), and `emit_alert`; wired best-effort alerts strictly outside DB tx on invalid HMAC (`401`), upstream GitHub `502`, worker/indexer/agent DLQ (`severity="critical"`), orchestrator guardrail aborts (`BUDGET_EXCEEDED`/`TIMED_OUT`/loop), and Docker sandbox timeouts
+- [x] Added `opentelemetry-exporter-otlp-proto-http>=1.28.0` to `apps/api/pyproject.toml` and upgraded `apps/api/src/repomedic/core/telemetry.py` (`is_sensitive_key`, `safe_span_attributes`, `setup_telemetry` with injected `SimpleSpanProcessor` or `BatchSpanProcessor(OTLPSpanExporter)`, `get_tracer`, and `provider.shutdown()` in FastAPI lifespan `finally`); instrumented `webhook.github.receive`, `indexing.index_snapshot`, `agent.orchestrator.run` + child `agent.tool.execute`, `sandbox.docker.execute`, and `github.create_pr`
+- [x] Hardened GitHub error handling: `modules/github/router.py` logs `webhook.upstream_github_error` server-side and returns generic HTTP `502` `detail="Upstream GitHub API error"` without leaking upstream exception text (updated `test_webhook_returns_502_on_upstream_github_error`); `modules/github/auth.py` updated `is_rate_limit_response` to classify `HTTP 403` + non-empty `Retry-After` (numeric or HTTP-date, even with `X-RateLimit-Remaining: 4999`) as `GitHubRateLimitError`
+- [x] Added offline unit tests (`apps/api/tests/test_rate_limits_alerts_and_otel.py`, 12 tests) and live Redis/SSE/Docker/OTel integration tests (`apps/api/tests/test_rate_limits_and_otel_integration.py`, 3 tests)
+- [x] Applied Slice 7.4 review fixes: moved `close_on_terminal` into `_validate_run_events_stream` and resolved `redis_client` before `sse_limiter.acquire(run_id)` in `modules/runs/router.py` (preventing permanent SSE slot leaks on HTTP `422` / pre-stream errors); sanitized `httpx.HTTPStatusError` and `httpx.HTTPError` in `WebhookAlertSink.emit` (`core/alerts.py`) so webhook secret URLs never leak into raised errors or `alert.sink_failed` logs
+- [x] **Phase 7 Exit Gates Verified:** 100% of adversarial prompt-injection, sandbox breakout/OOM/fork-bomb/tmpfs/symlink/secret-leak, worker crash-recovery (`XAUTOCLAIM` + real `proc.kill()`), rate-limit, alert-hook, OTel span-export, and GitHub hardening tests pass (`721 passed` pre-review-fix full live suite; `37 passed` post-review-fix targeted suite + `616 passed` offline suite); frontend `typecheck`/`lint`/`build` pass with zero warnings; zero leaked containers, DB rows, or Redis keys
+
 ---
 
 ## Files Created / Modified
@@ -346,6 +356,9 @@
     - Created: `tests/test_sandbox_adversarial_unit.py`, `tests/test_sandbox_adversarial_integration.py`
   - Phase 7.3:
     - Created: `tests/test_worker_crash_recovery_integration.py`
+  - Phase 7.4:
+    - Modified: `.env.example`, `pyproject.toml`, `src/repomedic/core/config.py`, `src/repomedic/core/telemetry.py`, `src/repomedic/main.py`, `src/repomedic/modules/github/router.py`, `src/repomedic/modules/github/auth.py`, `src/repomedic/modules/github/pr_service.py`, `src/repomedic/modules/repos/router.py`, `src/repomedic/modules/runs/router.py`, `src/repomedic/modules/runs/worker_consumer.py`, `src/repomedic/modules/indexing/indexer.py`, `src/repomedic/modules/indexing/worker_handler.py`, `src/repomedic/modules/agent/orchestrator.py`, `src/repomedic/modules/agent/worker_handler.py`, `src/repomedic/modules/sandbox/docker_runner.py`, `tests/test_github_webhook_unit.py`
+    - Created: `src/repomedic/core/alerts.py`, `src/repomedic/core/rate_limit.py`, `tests/test_rate_limits_alerts_and_otel.py`, `tests/test_rate_limits_and_otel_integration.py`
 - **Workers (`apps/workers/`):** `Dockerfile`, `indexer_worker.py`, `agent_worker.py`
 - **Frontend (`apps/web/`):**
   - Phase 0 scaffold: `package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`
@@ -357,6 +370,28 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 7.4 Rate Limits, Alerts, OTel Export & Phase 7 Exit Gates (`apps/api` & `apps/web`, Docker Engine `29.8.0`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `docker compose config --quiet` | `0` | Valid |
+| `docker compose --profile workers config --quiet` | `0` | Valid |
+| `.\.venv\Scripts\alembic.exe check` | `0` | `No new upgrade operations detected.` |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 115 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\python.exe ..\workers\indexer_worker.py --check` | `0` | `ready: true` (`HashEmbeddingProvider`, `github_app_configured: false`) |
+| `.\.venv\Scripts\python.exe ..\workers\agent_worker.py --check` | `0` | `ready: true` (`sandbox: ok`, `DockerSandboxAdapter`, `github_app_configured: false`) |
+| `.\.venv\Scripts\pytest.exe -v tests/test_rate_limits_alerts_and_otel.py tests/test_rate_limits_and_otel_integration.py tests/test_run_events_sse_unit.py tests/test_run_events_sse_integration.py` | `0` | `37 passed in 8.22s` (post-review-fix) |
+| `.\.venv\Scripts\pytest.exe -v tests/test_rate_limits_alerts_and_otel.py tests/test_rate_limits_and_otel_integration.py tests/test_github_webhook_unit.py tests/test_github_app_auth_and_client.py` | `0` | `47 passed in 10.31s` (pre-review-fix) |
+| `.\.venv\Scripts\pytest.exe -q -m "not integration"` | `0` | `616 passed, 107 deselected in 9.13s` (post-review-fix) |
+| `.\.venv\Scripts\pytest.exe -q` | `0` | `721 passed in 146.34s (0:02:26)` (pre-review-fix full live suite) |
+| `npm run typecheck` (`apps/web`) | `0` | `tsc --noEmit` passed |
+| `npm run lint` (`apps/web`) | `0` | `eslint` passed |
+| `npm run build` (`apps/web`) | `0` | Next.js `16.5.3` (Turbopack) built 8/8 routes with zero warnings |
+| `docker ps -a --filter label=repomedic.sandbox=true --format "{{.ID}} {{.Status}}"` | `0` | Empty (zero leaked sandbox containers) |
+
+- Live cleanup check verified `0` stray DB rows across all 13 public tables (`DB_TABLES=13 DB_NONZERO={}`), `0` stray Redis keys (`REDIS_KEYS=0 []`), and LF line endings (`CRLF_FILES= []`) on all 21 created/modified Slice 7.4 files.
 
 ### Phase 7.3 Worker Kill & Restart Recovery Drills (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |
@@ -779,7 +814,8 @@
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 7 — Security Hardening, Failure Testing & Reliability Drills (Slice 7.4)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
+Begin **Phase 8 — Benchmarking, Ablation Study & Portfolio Packaging** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`evals/README.md`](../evals/README.md)):
 
-1. Implement API rate limiting, structured alert hooks (e.g., DLQ, repeated failures, budget/timeout spikes), OpenTelemetry trace export verification, and GitHub router/auth hardening.
-2. Verify all Phase 7 exit gates across backend, workers, and Docker Compose before advancing to Phase 8 (Benchmarking & Ablation Study).
+1. Curate a reproducible Python/Pytest issue benchmark suite (30–40 issues + SWE-bench Lite subset) inside `evals/`.
+2. Build the automated 3-way `Recall@5` ablation runner (vector-only vs lexical-only vs hybrid AST+RRF) and end-to-end metrics reporter (`Pass@1`, patch success rate, regression rate, median/p95 resolution time, token & USD cost per issue).
+3. Render results in the Benchmark Dashboard (`/evals`) and finalize root `README.md` with architecture diagrams and reproducible run instructions.

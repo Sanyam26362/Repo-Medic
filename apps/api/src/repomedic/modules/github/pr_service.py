@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from decimal import Decimal
 from pathlib import Path
 
+from opentelemetry.trace import StatusCode
 from pydantic import BaseModel, ConfigDict, ValidationError
 from redis.asyncio import Redis
 from sqlalchemy import select
@@ -14,6 +15,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from repomedic.core.logging import get_logger
+from repomedic.core.telemetry import get_tracer, safe_span_attributes
 from repomedic.modules.agent.patching import (
     RunWorkspaceState,
     apply_unified_diff,
@@ -48,6 +50,7 @@ from repomedic.modules.sandbox.verifier import (
 )
 
 logger = get_logger(__name__)
+tracer = get_tracer("repomedic.github.pr_service")
 
 
 class PreparedPatchChanges(BaseModel):
@@ -586,6 +589,42 @@ async def create_pr_for_verified_run(
 
     Never holds a database transaction open across filesystem I/O or GitHub API calls.
     """
+    with tracer.start_as_current_span(
+        "github.create_pr",
+        attributes=safe_span_attributes({"run_id": str(run_id), "dry_run": dry_run}),
+    ) as span:
+        try:
+            result = await _create_pr_for_verified_run_impl(
+                session_factory=session_factory,
+                github_client=github_client,
+                run_id=run_id,
+                snapshot_root=snapshot_root,
+                dry_run=dry_run,
+                draft=draft,
+                redis_client=redis_client,
+            )
+        except Exception as exc:
+            span.record_exception(exc)
+            span.set_status(StatusCode.ERROR, type(exc).__name__)
+            raise
+        span.set_attribute("commit_sha", result.commit_sha)
+        span.set_attribute("branch_name", result.branch_name)
+        span.set_attribute("reused_existing", result.reused_existing)
+        if result.pr_number is not None:
+            span.set_attribute("pr_number", result.pr_number)
+        return result
+
+
+async def _create_pr_for_verified_run_impl(
+    *,
+    session_factory: async_sessionmaker[AsyncSession],
+    github_client: GitHubClient | None,
+    run_id: uuid.UUID,
+    snapshot_root: Path,
+    dry_run: bool = False,
+    draft: bool = False,
+    redis_client: Redis | None = None,
+) -> PRCreationResult:
     existing_result, ctx = await _load_precondition_context(
         session_factory,
         run_id=run_id,

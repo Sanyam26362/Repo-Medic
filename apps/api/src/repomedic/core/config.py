@@ -46,7 +46,23 @@ class AppSettings(BaseSettings):
 
     otel_enabled: bool = False
     otel_service_name: str = "repomedic-api"
+    otel_exporter_otlp_endpoint: str | None = Field(
+        default=None,
+        description="Optional OTLP/HTTP trace exporter endpoint (e.g. http://localhost:4318/v1/traces).",
+    )
     readiness_timeout_seconds: float = 3.0
+    rate_limit_enabled: bool = True
+    rate_limit_window_seconds: int = Field(default=60, ge=1)
+    rate_limit_webhook_requests: int = Field(default=120, ge=1)
+    rate_limit_api_write_requests: int = Field(default=60, ge=1)
+    max_sse_connections_per_run: int = Field(default=10, ge=1)
+    max_sse_connections_total: int = Field(default=100, ge=1)
+    alert_webhook_url: str | None = Field(
+        default=None,
+        description=(
+            "Optional HTTP(S) webhook endpoint receiving structured AlertEvent JSON payloads."
+        ),
+    )
     github_webhook_secret: str | None = Field(
         default=None,
         description="HMAC-SHA256 shared secret for verifying X-Hub-Signature-256 on webhooks.",

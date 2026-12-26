@@ -15,9 +15,12 @@ import requests.exceptions
 import structlog
 from docker.errors import APIError, NotFound
 from docker.models.containers import Container
+from opentelemetry.trace import StatusCode
 
+from repomedic.core.alerts import AlertDispatcher, emit_alert
 from repomedic.core.config import SandboxSettings
 from repomedic.core.db import ComponentHealth
+from repomedic.core.telemetry import get_tracer, safe_span_attributes
 from repomedic.modules.agent.patching import RunWorkspaceState
 from repomedic.modules.agent.sandbox_adapter import (
     SandboxCommandResult,
@@ -38,6 +41,7 @@ MAX_STREAM_BYTES: int = 256_000
 TIMEOUT_EXIT_CODE: int = 124
 
 _logger = structlog.get_logger(__name__)
+_tracer = get_tracer("repomedic.sandbox")
 
 
 class DockerContainerProtocol(Protocol):
@@ -235,6 +239,7 @@ class DockerSandboxAdapter:
         client: DockerClientProtocol | None = None,
         protected_paths: Sequence[str] = DEFAULT_PROTECTED_PATHS,
         max_stream_bytes: int = MAX_STREAM_BYTES,
+        alert_dispatcher: AlertDispatcher | None = None,
     ) -> None:
         if max_stream_bytes < 1024:
             raise ValueError("max_stream_bytes must be >= 1024")
@@ -243,6 +248,7 @@ class DockerSandboxAdapter:
         self._owns_client = False
         self._protected_paths = tuple(protected_paths)
         self._max_stream_bytes = max_stream_bytes
+        self._alert_dispatcher = alert_dispatcher
 
     def _get_client(self) -> docker.DockerClient | DockerClientProtocol:
         if self._client is None:
@@ -391,17 +397,51 @@ class DockerSandboxAdapter:
         else:
             effective_state = workspace_state
             apply_overlay = True
-        cmd_result = await asyncio.to_thread(
-            self._execute_sync,
-            run_id=run_id,
-            commit_sha=commit_sha,
-            argv=argv,
-            snapshot_root=snapshot_root,
-            workspace_state=effective_state,
-            apply_overlay=apply_overlay,
-            init_git_baseline=False,
-            timeout_seconds=timeout_seconds,
-        )
+        with _tracer.start_as_current_span(
+            "sandbox.docker.execute",
+            attributes=safe_span_attributes(
+                {
+                    "run_id": str(run_id),
+                    "commit_sha": commit_sha,
+                    "sandbox.kind": "run_tests",
+                    "sandbox.stage": stage,
+                }
+            ),
+        ) as span:
+            try:
+                cmd_result = await asyncio.to_thread(
+                    self._execute_sync,
+                    run_id=run_id,
+                    commit_sha=commit_sha,
+                    argv=argv,
+                    snapshot_root=snapshot_root,
+                    workspace_state=effective_state,
+                    apply_overlay=apply_overlay,
+                    init_git_baseline=False,
+                    timeout_seconds=timeout_seconds,
+                )
+            except Exception as exc:
+                span.record_exception(exc)
+                span.set_status(StatusCode.ERROR, type(exc).__name__)
+                raise
+            span.set_attribute("sandbox.exit_code", cmd_result.exit_code)
+            span.set_attribute("sandbox.timed_out", cmd_result.timed_out)
+            if cmd_result.timed_out:
+                span.set_status(StatusCode.ERROR, "sandbox_timed_out")
+                await emit_alert(
+                    self._alert_dispatcher,
+                    alert_type="sandbox.execution_timed_out",
+                    severity="warning",
+                    service="repomedic-sandbox",
+                    summary=f"Sandbox test execution timed out for stage {stage}",
+                    run_id=str(run_id),
+                    details={
+                        "commit_sha": commit_sha,
+                        "stage": stage,
+                        "timeout_seconds": timeout_seconds,
+                        "duration_ms": cmd_result.duration_ms,
+                    },
+                )
         passed, failed, errors = parse_pytest_counts(
             cmd_result.stdout,
             cmd_result.stderr,
@@ -432,14 +472,49 @@ class DockerSandboxAdapter:
         """Run a strictly allowlisted diagnostic command inside a hardened Docker container."""
         argv = _build_command_argv(command, args)
         init_git_baseline = command in ("git status", "git diff")
-        return await asyncio.to_thread(
-            self._execute_sync,
-            run_id=run_id,
-            commit_sha=commit_sha,
-            argv=argv,
-            snapshot_root=snapshot_root,
-            workspace_state=workspace_state,
-            apply_overlay=True,
-            init_git_baseline=init_git_baseline,
-            timeout_seconds=timeout_seconds,
-        )
+        with _tracer.start_as_current_span(
+            "sandbox.docker.execute",
+            attributes=safe_span_attributes(
+                {
+                    "run_id": str(run_id),
+                    "commit_sha": commit_sha,
+                    "sandbox.kind": "run_command",
+                    "sandbox.command": command,
+                }
+            ),
+        ) as span:
+            try:
+                cmd_result = await asyncio.to_thread(
+                    self._execute_sync,
+                    run_id=run_id,
+                    commit_sha=commit_sha,
+                    argv=argv,
+                    snapshot_root=snapshot_root,
+                    workspace_state=workspace_state,
+                    apply_overlay=True,
+                    init_git_baseline=init_git_baseline,
+                    timeout_seconds=timeout_seconds,
+                )
+            except Exception as exc:
+                span.record_exception(exc)
+                span.set_status(StatusCode.ERROR, type(exc).__name__)
+                raise
+            span.set_attribute("sandbox.exit_code", cmd_result.exit_code)
+            span.set_attribute("sandbox.timed_out", cmd_result.timed_out)
+            if cmd_result.timed_out:
+                span.set_status(StatusCode.ERROR, "sandbox_timed_out")
+                await emit_alert(
+                    self._alert_dispatcher,
+                    alert_type="sandbox.execution_timed_out",
+                    severity="warning",
+                    service="repomedic-sandbox",
+                    summary=f"Sandbox command execution timed out for {command}",
+                    run_id=str(run_id),
+                    details={
+                        "commit_sha": commit_sha,
+                        "command": command,
+                        "timeout_seconds": timeout_seconds,
+                        "duration_ms": cmd_result.duration_ms,
+                    },
+                )
+            return cmd_result

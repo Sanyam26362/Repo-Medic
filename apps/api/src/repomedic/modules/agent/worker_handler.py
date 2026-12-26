@@ -11,6 +11,7 @@ from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from repomedic.core.alerts import AlertDispatcher, emit_alert
 from repomedic.core.logging import get_logger
 from repomedic.core.streams import (
     RawStreamMessage,
@@ -64,6 +65,7 @@ async def handle_agent_message(
     clock: Callable[[], float] | None = None,
     github_client: GitHubClient | None = None,
     pr_dry_run: bool = False,
+    alert_dispatcher: AlertDispatcher | None = None,
 ) -> bool:
     """Handle one `repomedic.runs` message with idempotency, post-commit XACK, and DLQ."""
     run_uuid: uuid.UUID | None = None
@@ -143,6 +145,7 @@ async def handle_agent_message(
                     confidence_config=confidence_config,
                     clock=clock,
                     redis_client=redis_client,
+                    alert_dispatcher=alert_dispatcher,
                 )
                 if clock is not None
                 else AgentOrchestrator(
@@ -155,6 +158,7 @@ async def handle_agent_message(
                     guardrail_config=guardrail_config,
                     confidence_config=confidence_config,
                     redis_client=redis_client,
+                    alert_dispatcher=alert_dispatcher,
                 )
             )
             result = await orchestrator.run(run_id)
@@ -285,6 +289,24 @@ async def handle_agent_message(
                 run_id=run_id_log,
                 attempts=deliveries,
                 error=error_text,
+            )
+            await emit_alert(
+                alert_dispatcher,
+                alert_type="worker.job_dead_lettered",
+                severity="critical",
+                service=f"repomedic-{spec.worker_name}-worker",
+                summary=f"Agent job dead-lettered after {deliveries} deliveries",
+                run_id=run_id_log,
+                details={
+                    "worker": spec.worker_name,
+                    "consumer": consumer,
+                    "stream": raw_message.stream,
+                    "stream_message_id": raw_message.message_id,
+                    "dlq_message_id": dlq_id,
+                    "outbox_id": outbox_id_log,
+                    "attempts": deliveries,
+                    "error_type": type(exc).__name__,
+                },
             )
         else:
             logger.warning(

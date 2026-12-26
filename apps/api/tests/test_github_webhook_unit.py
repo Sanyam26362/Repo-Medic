@@ -170,7 +170,8 @@ async def test_webhook_returns_502_on_upstream_github_error() -> None:
                 },
             )
     assert response.status_code == 502
-    assert "upstream 503" in response.json()["detail"]
+    assert response.json()["detail"] == "Upstream GitHub API error"
+    assert "upstream 503" not in response.json()["detail"]
 
 
 def test_webhook_ingestion_response_contract_unchanged() -> None:

@@ -5,12 +5,15 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from repomedic.core.alerts import AlertDispatcher, emit_alert
+from repomedic.core.config import Settings
 from repomedic.core.db import get_db_session
+from repomedic.core.rate_limit import FixedWindowRateLimiter
 from repomedic.modules.repos.models import Repository, RepoSnapshot, SnapshotStatus
 from repomedic.modules.repos.schemas import (
     RepositoryCreate,
@@ -21,11 +24,54 @@ from repomedic.modules.repos.schemas import (
 router = APIRouter(prefix="/api/repos", tags=["repos"])
 
 
+async def _enforce_repo_write_rate_limit(request: Request) -> None:
+    settings: Settings = request.app.state.settings
+    limiter: FixedWindowRateLimiter | None = getattr(request.app.state, "rate_limiter", None)
+    if not settings.app.rate_limit_enabled or limiter is None:
+        return
+    client_ip = (
+        request.client.host if request.client is not None and request.client.host else "unknown"
+    )
+    decision = await limiter.check(
+        f"api_write:{client_ip}",
+        limit=settings.app.rate_limit_api_write_requests,
+        window_seconds=settings.app.rate_limit_window_seconds,
+    )
+    if not decision.allowed:
+        alert_dispatcher: AlertDispatcher | None = getattr(
+            request.app.state,
+            "alert_dispatcher",
+            None,
+        )
+        await emit_alert(
+            alert_dispatcher,
+            alert_type="rate_limit.exceeded",
+            severity="warning",
+            service=settings.app.service_name,
+            summary="Repository registration rate limit exceeded",
+            details={
+                "endpoint": "/api/repos",
+                "client_ip": client_ip,
+                "limit": decision.limit,
+                "retry_after_seconds": decision.retry_after_seconds,
+            },
+        )
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Rate limit exceeded",
+            headers={"Retry-After": str(decision.retry_after_seconds)},
+        )
+
+
 @router.post(
     "",
     response_model=RepositoryResponse,
     status_code=status.HTTP_201_CREATED,
-    responses={status.HTTP_409_CONFLICT: {"description": "Repository already registered"}},
+    dependencies=[Depends(_enforce_repo_write_rate_limit)],
+    responses={
+        status.HTTP_409_CONFLICT: {"description": "Repository already registered"},
+        status.HTTP_429_TOO_MANY_REQUESTS: {"description": "API write rate limit exceeded"},
+    },
 )
 async def create_repository(
     payload: RepositoryCreate,

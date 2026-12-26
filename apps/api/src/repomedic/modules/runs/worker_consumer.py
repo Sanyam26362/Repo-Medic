@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from repomedic.core.alerts import AlertDispatcher, emit_alert
 from repomedic.core.logging import get_logger
 from repomedic.core.streams import (
     RawStreamMessage,
@@ -53,6 +54,7 @@ async def process_raw_message(
     raw_message: RawStreamMessage,
     spec: WorkerStreamSpec,
     consumer: str,
+    alert_dispatcher: AlertDispatcher | None = None,
 ) -> bool:
     """Record a durable `run_events` entry, commit, and only then `XACK`.
 
@@ -132,6 +134,24 @@ async def process_raw_message(
                 run_id=run_id_log,
                 attempts=deliveries,
                 error=error_text,
+            )
+            await emit_alert(
+                alert_dispatcher,
+                alert_type="worker.job_dead_lettered",
+                severity="critical",
+                service=f"repomedic-{spec.worker_name}-worker",
+                summary=f"Worker job dead-lettered after {deliveries} deliveries",
+                run_id=run_id_log,
+                details={
+                    "worker": spec.worker_name,
+                    "consumer": consumer,
+                    "stream": raw_message.stream,
+                    "stream_message_id": raw_message.message_id,
+                    "dlq_message_id": dlq_id,
+                    "outbox_id": outbox_id_log,
+                    "attempts": deliveries,
+                    "error_type": type(exc).__name__,
+                },
             )
         else:
             logger.warning(

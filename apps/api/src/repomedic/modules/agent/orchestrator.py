@@ -11,12 +11,15 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from opentelemetry.trace import StatusCode
 from pydantic import BaseModel, ConfigDict, ValidationError
 from redis.asyncio import Redis
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from repomedic.core.alerts import AlertDispatcher, emit_alert
 from repomedic.core.logging import get_logger
+from repomedic.core.telemetry import get_tracer, safe_span_attributes
 from repomedic.modules.agent.confidence import (
     ConfidenceAssessmentParseError,
     ConfidenceGateConfig,
@@ -77,6 +80,7 @@ from repomedic.modules.sandbox.verifier import (
 )
 
 logger = get_logger(__name__)
+tracer = get_tracer("repomedic.agent.orchestrator")
 
 _DIAGNOSING_TOOL_NAMES: frozenset[ToolName] = frozenset(
     {
@@ -167,6 +171,7 @@ class AgentOrchestrator:
         confidence_config: ConfidenceGateConfig | None = None,
         clock: Callable[[], float] = time.monotonic,
         redis_client: Redis | None = None,
+        alert_dispatcher: AlertDispatcher | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._llm_provider = llm_provider
@@ -178,6 +183,7 @@ class AgentOrchestrator:
         self._confidence_config = confidence_config
         self._clock = clock
         self._redis_client = redis_client
+        self._alert_dispatcher = alert_dispatcher
 
     async def _persist_step_and_rollup(
         self,
@@ -293,43 +299,65 @@ class AgentOrchestrator:
         )
 
         started = time.perf_counter()
-        try:
-            async with asyncio.timeout(remaining):
-                exec_res = await self._tool_registry.execute(resolved_name, raw_args, context)
-            return (
-                exec_res.ok,
-                exec_res.tool_name.value,
-                exec_res.args_hash,
-                exec_res.input_payload,
-                exec_res.output_payload,
-                exec_res.duration_ms,
-                exec_res.error,
-            )
-        except TimeoutError:
-            raise RunTimedOutError(
-                detail=f"Tool {resolved_name.value!r} timed out after "
-                f"{tracker.elapsed_seconds():.2f}s"
-            ) from None
-        except (
-            ConfidenceGateRequiredError,
-            ToolPinMismatchError,
-            PathEscapeError,
-            ToolFileError,
-            SandboxValidationError,
-            UnknownToolError,
-            ValidationError,
-        ) as exc:
-            duration_ms = int((time.perf_counter() - started) * 1000)
-            err = f"{type(exc).__name__}: {exc}"
-            return (
-                False,
-                resolved_name.value,
-                args_hash,
-                validated_input.model_dump(mode="json"),
-                {"error": _serialize_tool_error(err, source=f"tool_error:{resolved_name.value}")},
-                duration_ms,
-                err,
-            )
+        with tracer.start_as_current_span(
+            "agent.tool.execute",
+            attributes=safe_span_attributes(
+                {
+                    "run_id": str(context.run_id),
+                    "commit_sha": context.commit_sha,
+                    "tool.name": resolved_name.value,
+                    "tool.args_hash": args_hash[:16],
+                }
+            ),
+        ) as span:
+            try:
+                async with asyncio.timeout(remaining):
+                    exec_res = await self._tool_registry.execute(resolved_name, raw_args, context)
+                span.set_attribute("tool.ok", exec_res.ok)
+                if not exec_res.ok:
+                    span.set_status(StatusCode.ERROR, "tool_returned_not_ok")
+                return (
+                    exec_res.ok,
+                    exec_res.tool_name.value,
+                    exec_res.args_hash,
+                    exec_res.input_payload,
+                    exec_res.output_payload,
+                    exec_res.duration_ms,
+                    exec_res.error,
+                )
+            except TimeoutError:
+                span.set_status(StatusCode.ERROR, "tool_timed_out")
+                raise RunTimedOutError(
+                    detail=f"Tool {resolved_name.value!r} timed out after "
+                    f"{tracker.elapsed_seconds():.2f}s"
+                ) from None
+            except (
+                ConfidenceGateRequiredError,
+                ToolPinMismatchError,
+                PathEscapeError,
+                ToolFileError,
+                SandboxValidationError,
+                UnknownToolError,
+                ValidationError,
+            ) as exc:
+                span.record_exception(exc)
+                span.set_status(StatusCode.ERROR, type(exc).__name__)
+                duration_ms = int((time.perf_counter() - started) * 1000)
+                err = f"{type(exc).__name__}: {exc}"
+                return (
+                    False,
+                    resolved_name.value,
+                    args_hash,
+                    validated_input.model_dump(mode="json"),
+                    {
+                        "error": _serialize_tool_error(
+                            err,
+                            source=f"tool_error:{resolved_name.value}",
+                        )
+                    },
+                    duration_ms,
+                    err,
+                )
 
     async def _record_llm_step_and_check_budget(
         self,
@@ -425,6 +453,24 @@ class AgentOrchestrator:
 
     async def run(self, run_id: uuid.UUID) -> OrchestratorResult:
         """Execute a bounded run from its current non-terminal state through verification."""
+        with tracer.start_as_current_span(
+            "agent.orchestrator.run",
+            attributes=safe_span_attributes({"run_id": str(run_id)}),
+        ) as span:
+            try:
+                result = await self._run_impl(run_id)
+            except Exception as exc:
+                span.record_exception(exc)
+                span.set_status(StatusCode.ERROR, type(exc).__name__)
+                raise
+            span.set_attribute("final_state", result.final_state.value)
+            span.set_attribute("steps_used", result.steps_used)
+            span.set_attribute("tokens_used", result.tokens_used)
+            span.set_attribute("ready_for_pr", result.ready_for_pr)
+            span.set_attribute("termination_reason", result.termination_reason)
+            return result
+
+    async def _run_impl(self, run_id: uuid.UUID) -> OrchestratorResult:
         # 1. Short TX: load run, issue, repo, existing step/patch state.
         async with self._session_factory() as session:
             run_row = await session.get(Run, run_id)
@@ -1219,6 +1265,20 @@ class AgentOrchestrator:
                 error_message=timeout_exc.detail,
                 metadata=tracker.snapshot(),
             )
+            await emit_alert(
+                self._alert_dispatcher,
+                alert_type="run.guardrail_aborted",
+                severity="warning",
+                service="repomedic-agent-worker",
+                summary=f"Run aborted by timeout ({timeout_exc.reason})",
+                run_id=str(run_id),
+                repository_id=str(repo_id),
+                details={
+                    "commit_sha": commit_sha,
+                    "final_state": actual_state.value,
+                    "reason": timeout_exc.reason,
+                },
+            )
             return OrchestratorResult(
                 run_id=run_id,
                 final_state=actual_state,
@@ -1242,6 +1302,20 @@ class AgentOrchestrator:
                 reason=exc.reason,
                 error_message=exc.detail,
                 metadata=meta,
+            )
+            await emit_alert(
+                self._alert_dispatcher,
+                alert_type="run.guardrail_aborted",
+                severity="warning",
+                service="repomedic-agent-worker",
+                summary=f"Run aborted by guardrail ({exc.reason})",
+                run_id=str(run_id),
+                repository_id=str(repo_id),
+                details={
+                    "commit_sha": commit_sha,
+                    "final_state": actual_state.value,
+                    "reason": exc.reason,
+                },
             )
             return OrchestratorResult(
                 run_id=run_id,

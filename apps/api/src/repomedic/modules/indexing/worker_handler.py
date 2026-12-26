@@ -10,6 +10,7 @@ from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from repomedic.core.alerts import AlertDispatcher, emit_alert
 from repomedic.core.logging import get_logger
 from repomedic.core.streams import (
     TOPIC_RUNS,
@@ -76,6 +77,7 @@ async def handle_indexing_message(
     embedding_provider: EmbeddingProvider,
     timeout_seconds: float = 120.0,
     github_client: GitHubClient | None = None,
+    alert_dispatcher: AlertDispatcher | None = None,
 ) -> bool:
     """Handle one `repomedic.indexing` stream message with idempotency and post-commit XACK."""
     run_uuid: uuid.UUID | None = None
@@ -321,6 +323,24 @@ async def handle_indexing_message(
                 run_id=run_id_log,
                 attempts=deliveries,
                 error=error_text,
+            )
+            await emit_alert(
+                alert_dispatcher,
+                alert_type="worker.job_dead_lettered",
+                severity="critical",
+                service=f"repomedic-{spec.worker_name}-worker",
+                summary=f"Indexing job dead-lettered after {deliveries} deliveries",
+                run_id=run_id_log,
+                details={
+                    "worker": spec.worker_name,
+                    "consumer": consumer,
+                    "stream": raw_message.stream,
+                    "stream_message_id": raw_message.message_id,
+                    "dlq_message_id": dlq_id,
+                    "outbox_id": outbox_id_log,
+                    "attempts": deliveries,
+                    "error_type": type(exc).__name__,
+                },
             )
         else:
             logger.warning(

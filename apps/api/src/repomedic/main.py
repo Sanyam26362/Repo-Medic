@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from repomedic import __version__
+from repomedic.core.alerts import AlertDispatcher, build_default_alert_dispatcher
 from repomedic.core.config import Settings, get_settings
 from repomedic.core.db import (
     ComponentHealth,
@@ -21,6 +22,7 @@ from repomedic.core.db import (
     create_session_factory,
 )
 from repomedic.core.logging import CorrelationIdMiddleware, configure_logging, get_logger
+from repomedic.core.rate_limit import FixedWindowRateLimiter, SSEConnectionLimiter
 from repomedic.core.redis import check_redis_health, create_redis_client
 from repomedic.core.telemetry import setup_telemetry
 from repomedic.modules.evals.router import router as evals_router
@@ -61,9 +63,32 @@ def create_app(
     settings: Settings | None = None,
     *,
     github_client: GitHubClient | None = None,
+    alert_dispatcher: AlertDispatcher | None = None,
+    rate_limiter: FixedWindowRateLimiter | None = None,
+    sse_limiter: SSEConnectionLimiter | None = None,
 ) -> FastAPI:
     """Create and configure the RepoMedic FastAPI application."""
     resolved_settings = settings or get_settings()
+    owned_alert_dispatcher: AlertDispatcher | None = None
+    if alert_dispatcher is None:
+        owned_alert_dispatcher = build_default_alert_dispatcher(
+            alert_webhook_url=resolved_settings.app.alert_webhook_url
+        )
+        resolved_alert_dispatcher = owned_alert_dispatcher
+    else:
+        resolved_alert_dispatcher = alert_dispatcher
+
+    resolved_rate_limiter = (
+        rate_limiter if rate_limiter is not None else FixedWindowRateLimiter()
+    )
+    resolved_sse_limiter = (
+        sse_limiter
+        if sse_limiter is not None
+        else SSEConnectionLimiter(
+            max_per_run=resolved_settings.app.max_sse_connections_per_run,
+            max_total=resolved_settings.app.max_sse_connections_total,
+        )
+    )
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
@@ -71,15 +96,18 @@ def create_app(
             log_level=resolved_settings.app.log_level,
             service_name=resolved_settings.app.service_name,
         )
-        setup_telemetry(
+        tracer_provider = setup_telemetry(
             service_name=resolved_settings.app.otel_service_name,
             enabled=resolved_settings.app.otel_enabled,
+            otlp_endpoint=resolved_settings.app.otel_exporter_otlp_endpoint,
         )
         logger = get_logger(__name__)
 
         engine = create_db_engine(resolved_settings.app.database_url)
         session_factory = create_session_factory(engine)
         redis_client = create_redis_client(resolved_settings.app.redis_url)
+        if rate_limiter is None:
+            resolved_rate_limiter.bind_redis(redis_client)
         owned_github_client: HttpxGitHubClient | None = None
         if github_client is None:
             owned_github_client = build_optional_github_client(resolved_settings.app)
@@ -92,20 +120,30 @@ def create_app(
         application.state.session_factory = session_factory
         application.state.redis_client = redis_client
         application.state.github_client = resolved_github_client
+        application.state.alert_dispatcher = resolved_alert_dispatcher
+        application.state.rate_limiter = resolved_rate_limiter
+        application.state.sse_limiter = resolved_sse_limiter
 
         logger.info(
             "api_startup",
             env=resolved_settings.app.app_env,
             version=__version__,
             github_app_configured=resolved_github_client is not None,
+            rate_limit_enabled=resolved_settings.app.rate_limit_enabled,
+            otel_enabled=resolved_settings.app.otel_enabled,
         )
         try:
             yield
         finally:
+            if rate_limiter is None:
+                resolved_rate_limiter.bind_redis(None)
             if owned_github_client is not None:
                 await owned_github_client.aclose()
+            if owned_alert_dispatcher is not None:
+                await owned_alert_dispatcher.aclose()
             await redis_client.aclose()
             await engine.dispose()
+            tracer_provider.shutdown()
             logger.info("api_shutdown")
 
     application = FastAPI(
@@ -116,6 +154,9 @@ def create_app(
     )
     application.state.settings = resolved_settings
     application.state.github_client = github_client
+    application.state.alert_dispatcher = resolved_alert_dispatcher
+    application.state.rate_limiter = resolved_rate_limiter
+    application.state.sse_limiter = resolved_sse_limiter
 
     application.add_middleware(
         CORSMiddleware,

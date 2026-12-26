@@ -126,6 +126,9 @@ def is_rate_limit_response(status_code: int, headers: Mapping[str, str]) -> bool
         remaining = get_header_ci(headers, "X-RateLimit-Remaining")
         if remaining is not None and remaining.strip() == "0":
             return True
+        retry_after = get_header_ci(headers, "Retry-After")
+        if retry_after is not None and retry_after.strip():
+            return True
     return False
 
 
