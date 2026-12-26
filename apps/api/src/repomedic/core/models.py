@@ -5,6 +5,7 @@ from __future__ import annotations
 from repomedic.core.db import Base
 from repomedic.modules.evals.models import EvalRun
 from repomedic.modules.github.models import PullRequest, WebhookDelivery
+from repomedic.modules.indexing.models import CodeChunk, CodeSymbol
 from repomedic.modules.issues.models import Issue
 from repomedic.modules.repos.models import Repository, RepoSnapshot
 from repomedic.modules.runs.models import OutboxEvent, Patch, Run, RunEvent, RunStep
@@ -12,6 +13,8 @@ from repomedic.modules.runs.models import OutboxEvent, Patch, Run, RunEvent, Run
 ALL_MODELS: tuple[type[Base], ...] = (
     Repository,
     RepoSnapshot,
+    CodeChunk,
+    CodeSymbol,
     WebhookDelivery,
     Issue,
     Run,
@@ -26,6 +29,8 @@ ALL_MODELS: tuple[type[Base], ...] = (
 __all__ = [
     "ALL_MODELS",
     "Base",
+    "CodeChunk",
+    "CodeSymbol",
     "EvalRun",
     "Issue",
     "OutboxEvent",

@@ -50,6 +50,14 @@ class AppSettings(BaseSettings):
         default=None,
         description="HMAC-SHA256 shared secret for verifying X-Hub-Signature-256 on webhooks.",
     )
+    snapshot_cache_dir: str = Field(
+        default=".repomedic_snapshots",
+        description="Local directory for immutable commit-pinned read-only repository snapshots.",
+    )
+    embedding_model: str = Field(
+        default="gemini-embedding-001",
+        description="Pinned embedding model identifier recorded on code_chunks rows (ADR-0002).",
+    )
 
 
 class SandboxSettings(BaseSettings):

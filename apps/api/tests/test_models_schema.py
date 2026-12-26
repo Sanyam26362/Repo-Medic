@@ -1,17 +1,21 @@
-"""Offline schema and metadata invariant tests for Phase 1.1 ORM models."""
+"""Offline schema and metadata invariant tests for Phase 1.1 & Phase 2.1 ORM models."""
 
 from __future__ import annotations
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, UniqueConstraint
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import BigInteger, CheckConstraint, Computed, DateTime, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 
 from repomedic.core.models import ALL_MODELS, Base
+from repomedic.modules.indexing.models import EMBEDDING_DIMENSIONS
 from repomedic.modules.runs.models import RunState
 
 EXPECTED_TABLES: frozenset[str] = frozenset(
     {
         "repositories",
         "repo_snapshots",
+        "code_chunks",
+        "code_symbols",
         "webhook_deliveries",
         "issues",
         "runs",
@@ -23,8 +27,6 @@ EXPECTED_TABLES: frozenset[str] = frozenset(
         "eval_runs",
     }
 )
-
-DEFERRED_PHASE2_TABLES: frozenset[str] = frozenset({"code_chunks", "code_symbols"})
 
 EXPECTED_RUN_STATES: tuple[str, ...] = (
     "QUEUED",
@@ -50,11 +52,10 @@ def _unique_constraint_columns(table_name: str) -> set[tuple[str, ...]]:
     }
 
 
-def test_metadata_contains_exact_phase1_tables() -> None:
+def test_metadata_contains_exact_registered_tables() -> None:
     actual = set(Base.metadata.tables.keys())
-    assert len(ALL_MODELS) == 11
+    assert len(ALL_MODELS) == 13
     assert actual == EXPECTED_TABLES
-    assert actual.isdisjoint(DEFERRED_PHASE2_TABLES)
 
 
 def test_run_state_enum_and_check_constraint_match_architecture() -> None:
@@ -92,6 +93,13 @@ def test_primary_key_types_and_timestamps_use_timezone() -> None:
 def test_critical_unique_constraints_and_indexes_exist() -> None:
     assert ("owner", "name") in _unique_constraint_columns("repositories")
     assert ("repository_id", "commit_sha") in _unique_constraint_columns("repo_snapshots")
+    assert (
+        "snapshot_id",
+        "file_path",
+        "start_line",
+        "end_line",
+        "content_sha256",
+    ) in _unique_constraint_columns("code_chunks")
     assert ("delivery_id",) in _unique_constraint_columns("webhook_deliveries")
     assert ("repository_id", "issue_number") in _unique_constraint_columns("issues")
     assert ("run_id", "step_number") in _unique_constraint_columns("run_steps")
@@ -114,6 +122,51 @@ def test_critical_unique_constraints_and_indexes_exist() -> None:
     }
     assert runs_indexes["ix_runs_state_created_at"] == ["state", "created_at"]
     assert runs_indexes["ix_runs_commit_sha"] == ["commit_sha"]
+
+
+def test_indexing_tables_vector_tsvector_and_indexes() -> None:
+    chunks_table = Base.metadata.tables["code_chunks"]
+    embedding_col = chunks_table.c["embedding"]
+    assert isinstance(embedding_col.type, Vector)
+    assert embedding_col.type.dim == EMBEDDING_DIMENSIONS == 768
+    assert embedding_col.nullable is False
+
+    search_tsv_col = chunks_table.c["search_tsv"]
+    assert isinstance(search_tsv_col.type, TSVECTOR)
+    assert isinstance(search_tsv_col.computed, Computed)
+    assert search_tsv_col.computed.persisted is True
+    assert search_tsv_col.nullable is False
+
+    chunk_indexes = {str(idx.name): idx for idx in chunks_table.indexes if idx.name is not None}
+    assert chunk_indexes["ix_code_chunks_embedding_hnsw"].dialect_options["postgresql"][
+        "using"
+    ] == "hnsw"
+    assert chunk_indexes["ix_code_chunks_embedding_hnsw"].dialect_options["postgresql"]["ops"] == {
+        "embedding": "vector_cosine_ops"
+    }
+    tsv_idx = chunk_indexes["ix_code_chunks_search_tsv"]
+    assert tsv_idx.dialect_options["postgresql"]["using"] == "gin"
+    assert [col.name for col in chunk_indexes["ix_code_chunks_snapshot_commit"].columns] == [
+        "snapshot_id",
+        "commit_sha",
+    ]
+    assert [col.name for col in chunk_indexes["ix_code_chunks_commit_file"].columns] == [
+        "commit_sha",
+        "file_path",
+    ]
+
+    symbols_table = Base.metadata.tables["code_symbols"]
+    symbol_indexes = {
+        str(idx.name): [col.name for col in idx.columns]
+        for idx in symbols_table.indexes
+        if idx.name is not None
+    }
+    assert symbol_indexes["ix_code_symbols_snapshot_name_kind"] == [
+        "snapshot_id",
+        "symbol_name",
+        "entry_kind",
+    ]
+    assert symbol_indexes["ix_code_symbols_commit_file"] == ["commit_sha", "file_path"]
 
 
 def test_jsonb_columns_and_constraint_name_lengths() -> None:

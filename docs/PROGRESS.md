@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 1 Complete — Ready for Phase 2 (Repository Intelligence & Hybrid Retrieval)**
+**Phase 2.1 Complete — Ready for Phase 2.2 (Tree-sitter Python AST Chunker & Symbol/Reference Extractor)**
 
 - Last updated: `2026-12-26`
-- Branch: `phase-1/rest-and-webhook-stub` (base commit: `3bed905 feat(events): add transactional outbox relay and Redis Streams worker backbone`)
+- Branch: `main` (base commit: `81f285b feat(api): add repos/runs REST endpoints and idempotent webhook stub`, uncommitted Slice 2.1 changes)
 
 ---
 
@@ -73,12 +73,20 @@
 - [x] Offline unit tests (`apps/api/tests/test_github_webhook_unit.py`) and live PostgreSQL + Redis integration tests (`apps/api/tests/test_api_and_webhooks_integration.py`, including full webhook → relay → stream → worker → `run_events` `seq=1,2` smoke test)
 - [x] **Phase 1 Exit Gates Verified:** Alembic upgrade/downgrade/upgrade passed on Postgres 16 + `pgvector`; 121-pair state machine matrix & concurrency tests passed; outbox atomicity, retry backoff, `XAUTOCLAIM` recovery, DLQ, and webhook `delivery_id` deduplication all passed against live Postgres + Redis
 
+### Part 7 — Phase 2.1 ADR-0002, `code_chunks` & `code_symbols` Schema/Migration & Snapshot Materializer
+- [x] Added `docs/adr/0002-model-providers-and-embedding-strategy.md` pinning `gemini-embedding-001` (`vector(768)` + HNSW cosine index), `embedding_model` provenance per chunk, lexical-only outage fallback, Phase 3 Gemini → Grok `LLMProvider` strategy, and offline deterministic `HashEmbeddingProvider` for tests
+- [x] Updated `.env.example` with commented Phase 2/3 placeholders (`SNAPSHOT_CACHE_DIR`, `EMBEDDING_MODEL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `XAI_API_KEY`, `XAI_BASE_URL`, `XAI_MODEL`) and added `snapshot_cache_dir` + `embedding_model` to `AppSettings` (`apps/api/src/repomedic/core/config.py`; `SandboxSettings` untouched)
+- [x] Implemented `CodeChunk` (`code_chunks`) and `CodeSymbol` (`code_symbols`) SQLAlchemy 2.0 ORM models (`apps/api/src/repomedic/modules/indexing/models.py`) with `EMBEDDING_DIMENSIONS = 768`, `ChunkKind`, `SymbolEntryKind`, `SymbolKind`, `Vector(768)` + HNSW `vector_cosine_ops` index, persisted computed `TSVECTOR` column + GIN index, and explicit `uq_code_chunks_snapshot_span_sha` constraint name (<= 63 chars); registered both in `ALL_MODELS` (now 13 models)
+- [x] Generated and cleaned Alembic migration `apps/api/alembic/versions/03003be8438d_add_code_chunks_and_code_symbols.py` (`import pgvector.sqlalchemy`, clean `downgrade()`); verified `upgrade head -> downgrade 0bf508211706 -> upgrade head` and `alembic check` (`No new upgrade operations detected.`)
+- [x] Implemented hardened read-only commit-pinned snapshot materializer (`apps/api/src/repomedic/modules/indexing/snapshot_store.py`): `validate_commit_sha`, `resolve_safe_path`, `materialize_snapshot` (zero `shell=True`, `stdin=DEVNULL`, enforced timeout + process kill, `core.hooksPath=<empty>`, `core.symlinks=false`, `core.autocrlf=false`, `core.fsmonitor=false`, `core.longpaths=true`, `protocol.file.allow=always` only for local sources, `HEAD == commit_sha` verification, `.git/` stripped, `.snapshot_complete` marker, idempotent cache hit, atomic staging rename with concurrent-race handling), and `iter_python_files`
+- [x] Updated `apps/api/tests/test_models_schema.py` (13 tables, `Vector(768)`, computed `TSVECTOR`, HNSW/GIN indexes, <= 63-char names) and added `apps/api/tests/test_snapshot_store.py` (offline + local fixture git repo tests) and `apps/api/tests/test_indexing_schema_integration.py` (live Postgres 16 + `pgvector` positive & negative constraint tests)
+
 ---
 
 ## Files Created / Modified
 
 - **Root & `.github/`:** `.gitattributes`, `.gitignore`, `.env.example`, `AGENTS.md`, `CLAUDE.md`, `README.md`, `docker-compose.yml`, `.github/copilot-instructions.md`
-- **Docs & Evals:** `docs/SPEC.md`, `docs/ARCHITECTURE.md`, `docs/PHASES.md`, `docs/CONVENTIONS.md`, `docs/PROGRESS.md`, `docs/adr/0001-modular-monolith-and-stack.md`, `evals/README.md`
+- **Docs & Evals:** `docs/SPEC.md`, `docs/ARCHITECTURE.md`, `docs/PHASES.md`, `docs/CONVENTIONS.md`, `docs/PROGRESS.md`, `docs/adr/0001-modular-monolith-and-stack.md`, `docs/adr/0002-model-providers-and-embedding-strategy.md`, `evals/README.md`
 - **Backend (`apps/api/`):**
   - Phase 0: `pyproject.toml`, `Dockerfile`, `alembic.ini`, `alembic/env.py`, `alembic/script.py.mako`, `alembic/versions/.gitkeep`, `src/repomedic/__init__.py`, `src/repomedic/main.py`, `src/repomedic/core/__init__.py`, `src/repomedic/core/config.py`, `src/repomedic/core/logging.py`, `src/repomedic/core/telemetry.py`, `src/repomedic/core/db.py`, `src/repomedic/core/redis.py`, `src/repomedic/modules/__init__.py`, `src/repomedic/modules/{repos,issues,runs,indexing,agent,sandbox,github,evals}/__init__.py`, `tests/__init__.py`, `tests/test_health.py`
   - Phase 1.1:
@@ -93,6 +101,9 @@
   - Phase 1.4:
     - Modified: `src/repomedic/core/config.py`, `src/repomedic/core/db.py`, `src/repomedic/main.py`
     - Created: `src/repomedic/modules/repos/schemas.py`, `src/repomedic/modules/repos/router.py`, `src/repomedic/modules/runs/schemas.py`, `src/repomedic/modules/runs/router.py`, `src/repomedic/modules/github/schemas.py`, `src/repomedic/modules/github/service.py`, `src/repomedic/modules/github/router.py`, `tests/test_github_webhook_unit.py`, `tests/test_api_and_webhooks_integration.py`
+  - Phase 2.1:
+    - Modified: `.env.example`, `src/repomedic/core/config.py`, `src/repomedic/core/models.py`, `src/repomedic/modules/indexing/__init__.py`, `tests/test_models_schema.py`
+    - Created: `docs/adr/0002-model-providers-and-embedding-strategy.md`, `src/repomedic/modules/indexing/models.py`, `src/repomedic/modules/indexing/snapshot_store.py`, `alembic/versions/03003be8438d_add_code_chunks_and_code_symbols.py`, `tests/test_snapshot_store.py`, `tests/test_indexing_schema_integration.py`
 - **Workers (`apps/workers/`):** `Dockerfile`, `indexer_worker.py`, `agent_worker.py`
 - **Frontend (`apps/web/`):** Next.js 16 scaffold (`package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`)
 - **Infra (`infra/`):** `postgres/init.sql`, `sandbox/Dockerfile.python-base`
@@ -100,6 +111,21 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 2.1 Backend (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `.\.venv\Scripts\alembic.exe upgrade head` | `0` | `Running upgrade 0bf508211706 -> 03003be8438d, add code_chunks and code_symbols` |
+| `.\.venv\Scripts\alembic.exe downgrade 0bf508211706` | `0` | `Running downgrade 03003be8438d -> 0bf508211706, add code_chunks and code_symbols` |
+| `.\.venv\Scripts\alembic.exe upgrade head` | `0` | `Running upgrade 0bf508211706 -> 03003be8438d, add code_chunks and code_symbols` |
+| `.\.venv\Scripts\alembic.exe check` | `0` | `No new upgrade operations detected.` |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 49 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\pytest.exe -v -m "not integration"` | `0` | `169 passed, 38 deselected in 3.30s` |
+| `.\.venv\Scripts\pytest.exe -v` | `0` | `207 passed in 5.69s` |
+
+- Live DB check confirmed `alembic_version = 03003be8438d` and `0` stray rows across all 13 public tables (`code_chunks`, `code_symbols`, `eval_runs`, `issues`, `outbox_events`, `patches`, `pull_requests`, `repo_snapshots`, `repositories`, `run_events`, `run_steps`, `runs`, `webhook_deliveries`).
 
 ### Phase 1.4 Backend (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |
@@ -186,15 +212,19 @@
 7. **`pull_requests.run_id` cascade choice:** Set `ondelete="CASCADE"` (instead of `RESTRICT`) so deleting a `repositories` row cleanly cascades through `runs` and `pull_requests` without an order-dependent foreign-key violation.
 8. **`run_events` `(run_id, seq)` index:** The `UNIQUE (run_id, seq)` constraint (`uq_run_events_run_id_seq`) creates the backing B-tree index on `(run_id, seq)` automatically in PostgreSQL, avoiding a redundant duplicate non-unique index.
 9. **`redis-py` 8.2.1 typing boundary:** Isolated `redis-py` union-typed `xreadgroup`/`xautoclaim`/`xadd` response and input boundaries inside `apps/api/src/repomedic/core/streams.py` with zero `# type: ignore` or `# noqa` suppressions.
+10. **Phase 2.1 Windows & PostgreSQL identifier fixes:**
+    - Autogenerated unique constraint name `uq_code_chunks_snapshot_id_file_path_start_line_end_line_content_sha256` exceeded PostgreSQL's 63-char identifier limit (71 chars); replaced with explicit `name="uq_code_chunks_snapshot_span_sha"`.
+    - Shortened snapshot staging directory name to `.staging-<8-hex>` and added `core.longpaths=true` so git init/fetch under deep Windows temp paths does not hit `MAX_PATH`.
+    - `test_resolve_safe_path_rejects_escaping_symlink` uses a real symlink and passed on this host (includes a fallback guard if another Windows environment lacks symlink privilege).
+    - `pgvector` Python client version installed in `.venv` is `0.5.1`.
 
 ---
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 2 — Repository Intelligence & Hybrid Retrieval** (see [`PHASES.md`](PHASES.md) and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
+Begin **Phase 2.2 — Tree-sitter Python AST Chunker & Symbol/Reference Extractor** (see [`PHASES.md`](PHASES.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), and [`adr/0002-model-providers-and-embedding-strategy.md`](adr/0002-model-providers-and-embedding-strategy.md)):
 
-1. Add `code_chunks` and `code_symbols` SQLAlchemy models + Alembic migration (pinning embedding vector dimension via config/ADR) with `pgvector` index and PostgreSQL `tsvector` GIN index.
-2. Implement commit-pinned snapshot fetching/storage (strictly read-only, never executing target repository code).
-3. Implement Tree-sitter AST chunking (`tree-sitter-python`) and symbol/reference extraction.
-4. Implement embedding pipeline + hybrid retrieval service with **Reciprocal Rank Fusion (RRF)** (`vector`, `lexical`, `hybrid` modes) strictly isolated by `commit_sha`.
-5. Add unit & integration tests validating idempotent re-indexing, deterministic `commit_sha` isolation, AST chunk boundaries, symbol/reference lookup, and RRF ranking.
+1. Add `tree-sitter` and `tree-sitter-python` dependencies to `apps/api/pyproject.toml`.
+2. Implement deterministic AST chunker (`module_header`, `class`, `function`, `method`) and symbol/reference extractor (`definition` and `reference` rows matching `ChunkKind`, `SymbolEntryKind`, `SymbolKind`) over files returned by `iter_python_files` and read safely via `resolve_safe_path`.
+3. Add offline unit tests against a fixture Python repository validating AST chunk boundaries, qualified names, docstrings, signatures, and symbol/reference extraction.
+4. Keep embedding generation, `EmbeddingProvider`, worker wiring (Slice 2.3), and hybrid RRF retrieval (Slice 2.4) out of scope until their dedicated slices.
