@@ -6,7 +6,7 @@ import re
 import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from pathlib import PurePosixPath, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Protocol
 
 from repomedic.modules.agent.patching import RunWorkspaceState
@@ -69,6 +69,7 @@ class SandboxAdapter(Protocol):
         test_paths: Sequence[str],
         pytest_args: Sequence[str],
         timeout_seconds: int,
+        snapshot_root: Path,
         workspace_state: RunWorkspaceState,
     ) -> SandboxTestResult: ...
 
@@ -80,6 +81,7 @@ class SandboxAdapter(Protocol):
         command: AllowedCommand,
         args: Sequence[str],
         timeout_seconds: int,
+        snapshot_root: Path,
         workspace_state: RunWorkspaceState,
     ) -> SandboxCommandResult: ...
 
@@ -327,7 +329,9 @@ class MockSandboxAdapter:
         pytest_args: Sequence[str],
         timeout_seconds: int,
         workspace_state: RunWorkspaceState,
+        snapshot_root: Path | None = None,
     ) -> SandboxTestResult:
+        _ = snapshot_root
         call = RecordedTestCall(
             run_id=run_id,
             commit_sha=commit_sha,
@@ -350,7 +354,9 @@ class MockSandboxAdapter:
         args: Sequence[str],
         timeout_seconds: int,
         workspace_state: RunWorkspaceState,
+        snapshot_root: Path | None = None,
     ) -> SandboxCommandResult:
+        _ = snapshot_root
         call = RecordedCommandCall(
             run_id=run_id,
             commit_sha=commit_sha,

@@ -1,1 +1,79 @@
-"""Sandbox domain module (Phase 4): static diff validator and hardened Docker SDK runner."""
+"""Sandbox domain module (Phase 4): security profile, workspace staging, and Docker runner."""
+
+from repomedic.modules.sandbox.docker_runner import (
+    MAX_STREAM_BYTES,
+    TIMEOUT_EXIT_CODE,
+    DockerClientProtocol,
+    DockerContainerProtocol,
+    DockerSandboxAdapter,
+)
+from repomedic.modules.sandbox.pytest_parser import parse_pytest_counts
+from repomedic.modules.sandbox.security import (
+    MINIMAL_CONTAINER_ENV,
+    SANDBOX_COMMIT_SHA_LABEL,
+    SANDBOX_CPU_PERIOD,
+    SANDBOX_LABEL_KEY,
+    SANDBOX_RUN_ID_LABEL,
+    SANDBOX_USER,
+    SANDBOX_WORKDIR,
+    SandboxSecurityError,
+    SandboxSecurityProfile,
+    build_container_create_kwargs,
+    validate_container_security_config,
+)
+from repomedic.modules.sandbox.verifier import (
+    StageVerificationArtifact,
+    StaticDiffValidationReport,
+    TwoStageVerifier,
+    VerificationReport,
+    build_stage_artifact,
+    build_static_failure_report,
+    ensure_bounded_framed,
+    evaluate_repro_base,
+    evaluate_test_pass,
+    evaluate_two_stage_verification,
+    extract_test_only_workspace,
+    is_pytest_test_path,
+    validate_workspace_for_verification,
+)
+from repomedic.modules.sandbox.workspace import (
+    StagedWorkspace,
+    WorkspaceMaterializationError,
+    stage_execution_workspace,
+)
+
+__all__ = [
+    "DockerClientProtocol",
+    "DockerContainerProtocol",
+    "DockerSandboxAdapter",
+    "MAX_STREAM_BYTES",
+    "MINIMAL_CONTAINER_ENV",
+    "SANDBOX_COMMIT_SHA_LABEL",
+    "SANDBOX_CPU_PERIOD",
+    "SANDBOX_LABEL_KEY",
+    "SANDBOX_RUN_ID_LABEL",
+    "SANDBOX_USER",
+    "SANDBOX_WORKDIR",
+    "SandboxSecurityError",
+    "SandboxSecurityProfile",
+    "StageVerificationArtifact",
+    "StagedWorkspace",
+    "StaticDiffValidationReport",
+    "TIMEOUT_EXIT_CODE",
+    "TwoStageVerifier",
+    "VerificationReport",
+    "WorkspaceMaterializationError",
+    "build_container_create_kwargs",
+    "build_stage_artifact",
+    "build_static_failure_report",
+    "ensure_bounded_framed",
+    "evaluate_repro_base",
+    "evaluate_test_pass",
+    "evaluate_two_stage_verification",
+    "extract_test_only_workspace",
+    "is_pytest_test_path",
+    "parse_pytest_counts",
+    "stage_execution_workspace",
+    "validate_container_security_config",
+    "validate_workspace_for_verification",
+]

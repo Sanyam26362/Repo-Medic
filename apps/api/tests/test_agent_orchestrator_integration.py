@@ -448,6 +448,11 @@ async def test_happy_path_full_lifecycle_and_rollups(
             assert patch_row.fail_to_pass_passed is True
             assert patch_row.pass_to_pass_passed is True
             assert patch_row.verification_logs is not None
+            assert patch_row.verification_logs["schema_version"] == 1
+            assert patch_row.verification_logs["overall_passed"] is True
+            static_val = patch_row.verification_logs["static_validation"]
+            assert isinstance(static_val, dict)
+            assert static_val["valid"] is True
 
             events = list(
                 (
@@ -1133,3 +1138,112 @@ async def test_verifying_resume_rehydrates_workspace_state_from_patch(
             assert patch_row.pass_to_pass_passed is True
     finally:
         await _cleanup(session_factory, [repo_id])
+
+
+async def test_verifying_extracts_repro_test_paths_and_rejects_static_invalid_resume(
+    db_engine: AsyncEngine,
+    tmp_path: Path,
+) -> None:
+    session_factory = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
+
+    # Part A: Patch adding tests/test_repro_add.py alongside calc/math_ops.py.
+    repo_a, run_a, _snap_a, sha_a, cache_a = await _seed_indexed_run(session_factory, tmp_path)
+    combined_diff = (
+        _GOOD_PATCH_DIFF
+        + "\n--- /dev/null\n"
+        + "+++ b/tests/test_repro_add.py\n"
+        + "@@ -0,0 +1,4 @@\n"
+        + "+from calc.math_ops import add\n"
+        + "+\n"
+        + "+def test_repro_add() -> None:\n"
+        + "+    assert add(2, 3) == 5\n"
+    )
+    # Part B: Resumed VERIFYING run with a no-op diff that rehydrates cleanly but fails static gate.
+    repo_b, run_b, _snap_b, sha_b, cache_b = await _seed_indexed_run(session_factory, tmp_path)
+    noop_diff = (
+        "--- a/calc/math_ops.py\n"
+        "+++ b/calc/math_ops.py\n"
+        "@@ -4,3 +4,3 @@\n"
+        " def add_numbers(a: int, b: int) -> int:\n"
+        '     """Return sum of two integers."""\n'
+        "-    return a - b\n"
+        "+    return a - b\n"
+    )
+
+    try:
+        async with session_factory() as session:
+            run_row_a = await session.get(Run, run_a)
+            assert run_row_a is not None
+            run_row_a.state = RunState.VERIFYING.value
+            run_row_a.confidence_payload = {"passed": True, "target_state": "PATCHING"}
+            patch_a = Patch(
+                run_id=run_a,
+                commit_sha=sha_a,
+                unified_diff=combined_diff,
+                diff_sha256=compute_diff_sha256(combined_diff),
+                files_changed=["calc/math_ops.py", "tests/test_repro_add.py"],
+                static_valid=True,
+                static_errors=[],
+            )
+            session.add(patch_a)
+
+            run_row_b = await session.get(Run, run_b)
+            assert run_row_b is not None
+            run_row_b.state = RunState.VERIFYING.value
+            run_row_b.confidence_payload = {"passed": True, "target_state": "PATCHING"}
+            patch_b = Patch(
+                run_id=run_b,
+                commit_sha=sha_b,
+                unified_diff=noop_diff,
+                diff_sha256=compute_diff_sha256(noop_diff),
+                files_changed=["calc/math_ops.py"],
+                static_valid=True,
+                static_errors=[],
+            )
+            session.add(patch_b)
+            await session.commit()
+            patch_a_id = patch_a.id
+            patch_b_id = patch_b.id
+
+        sandbox_a = _make_passing_sandbox()
+        orch_a = AgentOrchestrator(
+            session_factory=session_factory,
+            llm_provider=FakeLLMProvider([]),
+            tool_registry=ToolRegistry(),
+            sandbox_adapter=sandbox_a,
+            cache_root=cache_a,
+            embedding_provider=HashEmbeddingProvider(),
+        )
+        res_a = await orch_a.run(run_a)
+        assert res_a.final_state == RunState.VERIFYING
+        assert res_a.ready_for_pr is True
+        assert res_a.patch_id == patch_a_id
+        assert [(c.stage, c.test_paths) for c in sandbox_a.test_calls] == [
+            ("repro_base", ("tests/test_repro_add.py",)),
+            ("repro_patched", ("tests/test_repro_add.py",)),
+            ("regression", ()),
+        ]
+
+        sandbox_b = _make_passing_sandbox()
+        orch_b = AgentOrchestrator(
+            session_factory=session_factory,
+            llm_provider=FakeLLMProvider([]),
+            tool_registry=ToolRegistry(),
+            sandbox_adapter=sandbox_b,
+            cache_root=cache_b,
+            embedding_provider=HashEmbeddingProvider(),
+        )
+        res_b = await orch_b.run(run_b)
+        assert res_b.final_state == RunState.FAILED
+        assert res_b.termination_reason == "static_validation_failed"
+        assert sandbox_b.test_calls == []
+
+        async with session_factory() as session:
+            persisted_b = await session.get(Patch, patch_b_id)
+            assert persisted_b is not None
+            assert persisted_b.static_valid is False
+            assert persisted_b.static_errors
+            assert persisted_b.fail_to_pass_passed is False
+            assert persisted_b.pass_to_pass_passed is False
+    finally:
+        await _cleanup(session_factory, [repo_a, repo_b])

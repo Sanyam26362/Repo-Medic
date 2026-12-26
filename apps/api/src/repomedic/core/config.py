@@ -124,12 +124,12 @@ class SandboxSettings(BaseSettings):
 
     image: str = "repomedic-sandbox-python:latest"
     network_mode: Literal["none"] = "none"
-    read_only_rootfs: bool = True
-    cpu_quota: int = 100_000
+    read_only_rootfs: Literal[True] = True
+    cpu_quota: int = Field(default=100_000, gt=0)
     memory_limit: str = "512m"
-    pids_limit: int = 128
+    pids_limit: int = Field(default=128, ge=16, le=1024)
     tmpfs_size: str = "128m"
-    timeout_seconds: int = 120
+    timeout_seconds: int = Field(default=120, ge=1, le=300)
 
 
 class Settings(BaseModel):

@@ -542,6 +542,7 @@ class ToolRegistry:
             test_paths=clean_paths,
             pytest_args=clean_args,
             timeout_seconds=inp.timeout_seconds,
+            snapshot_root=context.snapshot_root,
             workspace_state=context.workspace_state,
         )
         stdout_tail, _ = truncate_text(
@@ -580,6 +581,7 @@ class ToolRegistry:
             command=inp.command,
             args=clean_args,
             timeout_seconds=inp.timeout_seconds,
+            snapshot_root=context.snapshot_root,
             workspace_state=context.workspace_state,
         )
         stdout_tail, _ = truncate_text(

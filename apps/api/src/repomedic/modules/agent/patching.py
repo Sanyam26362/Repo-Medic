@@ -136,14 +136,18 @@ def is_protected_path(
 ) -> bool:
     """Return True if `relative_path` matches built-in or repository protected-path rules.
 
-    Always blocks `.github/workflows/**`, `Dockerfile`, `Dockerfile.*`, `**/Dockerfile*`,
-    `.env`, `.env.*`, and `**/.env*` regardless of repository configuration.
+    Always blocks `.git` (including any path containing a `.git` segment), `.github/workflows/**`,
+    `Dockerfile`, `Dockerfile.*`, `**/Dockerfile*`, `.env`, `.env.*`, and `**/.env*` regardless of
+    repository configuration.
     """
     norm_path = _normalize_rel_posix(relative_path)
     norm_lower = norm_path.lower()
+    parts_lower = tuple(part.lower() for part in PurePosixPath(norm_path).parts)
     basename_lower = PurePosixPath(norm_path).name.lower()
 
     # Non-negotiable built-in security denylist.
+    if ".git" in parts_lower:
+        return True
     if norm_lower == ".github/workflows" or norm_lower.startswith(".github/workflows/"):
         return True
     if basename_lower.startswith("dockerfile"):

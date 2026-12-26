@@ -54,7 +54,7 @@ from repomedic.modules.agent.registry import (
     canonical_args_hash,
 )
 from repomedic.modules.agent.sandbox_adapter import SandboxAdapter, SandboxValidationError
-from repomedic.modules.agent.schemas import ToolName
+from repomedic.modules.agent.schemas import TestStage, ToolName
 from repomedic.modules.indexing.embeddings import EmbeddingProvider
 from repomedic.modules.indexing.snapshot_store import PathEscapeError, validate_commit_sha
 from repomedic.modules.issues.models import Issue
@@ -62,6 +62,14 @@ from repomedic.modules.repos.models import Repository
 from repomedic.modules.runs.models import Patch, Run, RunState, RunStep, RunStepStatus
 from repomedic.modules.runs.service import append_run_event, transition_run_state
 from repomedic.modules.runs.state_machine import RunNotFoundError, can_transition, is_terminal
+from repomedic.modules.sandbox.verifier import (
+    StageVerificationArtifact,
+    build_stage_artifact,
+    build_static_failure_report,
+    evaluate_two_stage_verification,
+    extract_test_only_workspace,
+    validate_workspace_for_verification,
+)
 
 logger = get_logger(__name__)
 
@@ -136,22 +144,6 @@ def build_initial_messages(
 
 def _serialize_tool_error(message: str, *, source: str) -> str:
     return wrap_untrusted_data(message, source=source)
-
-
-def _is_test_pass(output_payload: Mapping[str, Any]) -> bool:
-    return (
-        int(output_payload.get("exit_code", 1)) == 0
-        and int(output_payload.get("failed", 0)) == 0
-        and int(output_payload.get("errors", 0)) == 0
-        and not bool(output_payload.get("timed_out", False))
-    )
-
-
-def _is_test_repro_fail(output_payload: Mapping[str, Any]) -> bool:
-    return (
-        int(output_payload.get("exit_code", 0)) != 0
-        and not bool(output_payload.get("timed_out", False))
-    )
 
 
 class AgentOrchestrator:
@@ -905,16 +897,20 @@ class AgentOrchestrator:
                             )
                         continue
 
-                    summary = inspect_workspace_diff(
+                    static_report = validate_workspace_for_verification(
                         snapshot_root=snapshot_root,
                         workspace_state=context.workspace_state,
                         protected_paths=context.protected_paths,
                     )
-                    if not summary.files_changed or summary.protected_violations:
+                    if not static_report.valid:
                         reason = (
                             "protected_path_violation"
-                            if summary.protected_violations
-                            else "no_patch_staged"
+                            if static_report.protected_violations
+                            else (
+                                "no_patch_staged"
+                                if not static_report.files_changed
+                                else "static_validation_failed"
+                            )
                         )
                         actual_state = await self._transition_and_rollup(
                             run_id=run_id,
@@ -922,8 +918,10 @@ class AgentOrchestrator:
                             tracker=tracker,
                             reason=reason,
                             error_message=(
-                                f"Cannot verify patch: files_changed={summary.files_changed}, "
-                                f"protected_violations={summary.protected_violations}"
+                                f"Cannot verify patch: files_changed="
+                                f"{static_report.files_changed}, "
+                                f"protected_violations={static_report.protected_violations}, "
+                                f"errors={static_report.errors}"
                             ),
                             metadata=tracker.snapshot(),
                         )
@@ -937,6 +935,11 @@ class AgentOrchestrator:
                             termination_reason=reason,
                         )
 
+                    summary = inspect_workspace_diff(
+                        snapshot_root=snapshot_root,
+                        workspace_state=context.workspace_state,
+                        protected_paths=context.protected_paths,
+                    )
                     # Short TX: persist Patch row and transition PATCHING -> VERIFYING.
                     async with self._session_factory() as session:
                         locked_run = await session.scalar(
@@ -952,7 +955,7 @@ class AgentOrchestrator:
                             commit_sha=commit_sha,
                             unified_diff=summary.diff,
                             diff_sha256=compute_diff_sha256(summary.diff),
-                            files_changed=summary.files_changed,
+                            files_changed=static_report.files_changed,
                             static_valid=True,
                             static_errors=[],
                         )
@@ -969,7 +972,7 @@ class AgentOrchestrator:
                             reason="patch_staged_valid",
                             metadata={
                                 "patch_id": str(patch.id),
-                                "files_changed": summary.files_changed,
+                                "files_changed": static_report.files_changed,
                                 "diff_sha256": patch.diff_sha256,
                             },
                         )
@@ -997,8 +1000,71 @@ class AgentOrchestrator:
                             termination_reason="missing_patch_for_verification",
                         )
 
-                    stage_outputs: dict[str, dict[str, object]] = {}
-                    for stage in ("repro_base", "repro_patched", "regression"):
+                    static_report = validate_workspace_for_verification(
+                        snapshot_root=snapshot_root,
+                        workspace_state=context.workspace_state,
+                        protected_paths=context.protected_paths,
+                    )
+                    if not static_report.valid:
+                        fail_report = build_static_failure_report(
+                            commit_sha=commit_sha,
+                            static_validation=static_report,
+                        )
+                        reason = (
+                            "protected_path_violation"
+                            if static_report.protected_violations
+                            else "static_validation_failed"
+                        )
+                        async with self._session_factory() as session:
+                            locked_run = await session.scalar(
+                                select(Run)
+                                .where(Run.id == run_id)
+                                .with_for_update()
+                                .execution_options(populate_existing=True)
+                            )
+                            patch_row = await session.get(Patch, active_patch_id)
+                            if locked_run is None:
+                                raise RunNotFoundError(run_id=run_id)
+                            if patch_row is not None:
+                                patch_row.static_valid = False
+                                patch_row.static_errors = list(static_report.errors)
+                                patch_row.fail_to_pass_passed = False
+                                patch_row.pass_to_pass_passed = False
+                                patch_row.verification_logs = (
+                                    fail_report.to_verification_logs_payload()
+                                )
+                            locked_run.steps_used = tracker.steps_used
+                            locked_run.tokens_used = tracker.ledger.total_tokens
+                            locked_run.cost_usd = tracker.ledger.total_cost_usd
+                            await transition_run_state(
+                                session,
+                                run_id=locked_run.id,
+                                to_state=RunState.FAILED,
+                                reason=reason,
+                                error_message="; ".join(static_report.errors)[:2000],
+                                metadata=tracker.snapshot(),
+                            )
+                            await session.commit()
+                        return OrchestratorResult(
+                            run_id=run_id,
+                            final_state=RunState.FAILED,
+                            steps_used=tracker.steps_used,
+                            tokens_used=tracker.ledger.total_tokens,
+                            cost_usd=tracker.ledger.total_cost_usd,
+                            patch_id=active_patch_id,
+                            confidence_passed=confidence_passed,
+                            termination_reason=reason,
+                        )
+
+                    _, repro_test_paths = extract_test_only_workspace(context.workspace_state)
+                    stage_artifacts: dict[TestStage, StageVerificationArtifact] = {}
+                    verification_stages: tuple[TestStage, ...] = (
+                        "repro_base",
+                        "repro_patched",
+                        "regression",
+                    )
+                    for stage in verification_stages:
+                        target_paths = [] if stage == "regression" else repro_test_paths
                         v_step = tracker.consume_step()
                         ok, tool_label, args_hash, in_pay, out_pay, dur_ms, _err = (
                             await self._execute_tool_bounded(
@@ -1007,7 +1073,7 @@ class AgentOrchestrator:
                                     "run_id": str(run_id),
                                     "commit_sha": commit_sha,
                                     "stage": stage,
-                                    "test_paths": [],
+                                    "test_paths": target_paths,
                                     "pytest_args": ["-q"],
                                 },
                                 context=context,
@@ -1030,13 +1096,20 @@ class AgentOrchestrator:
                             status=RunStepStatus.SUCCEEDED if ok else RunStepStatus.FAILED,
                             tracker=tracker,
                         )
-                        stage_outputs[stage] = out_pay
+                        stage_artifacts[stage] = build_stage_artifact(
+                            stage=stage,
+                            result=out_pay,
+                            test_paths=target_paths,
+                        )
 
-                    repro_base_failed = _is_test_repro_fail(stage_outputs["repro_base"])
-                    repro_patched_passed = _is_test_pass(stage_outputs["repro_patched"])
-                    regression_passed = _is_test_pass(stage_outputs["regression"])
-                    fail_to_pass_passed = repro_base_failed and repro_patched_passed
-                    pass_to_pass_passed = regression_passed
+                    report = evaluate_two_stage_verification(
+                        commit_sha=commit_sha,
+                        static_validation=static_report,
+                        repro_base=stage_artifacts["repro_base"],
+                        repro_patched=stage_artifacts["repro_patched"],
+                        regression=stage_artifacts["regression"],
+                    )
+                    verification_payload = report.to_verification_logs_payload()
 
                     async with self._session_factory() as session:
                         locked_run = await session.scalar(
@@ -1049,15 +1122,17 @@ class AgentOrchestrator:
                         if locked_run is None:
                             raise RunNotFoundError(run_id=run_id)
                         if patch_row is not None:
-                            patch_row.fail_to_pass_passed = fail_to_pass_passed
-                            patch_row.pass_to_pass_passed = pass_to_pass_passed
-                            patch_row.verification_logs = dict(stage_outputs)
+                            patch_row.static_valid = True
+                            patch_row.static_errors = []
+                            patch_row.fail_to_pass_passed = report.fail_to_pass_passed
+                            patch_row.pass_to_pass_passed = report.pass_to_pass_passed
+                            patch_row.verification_logs = verification_payload
 
                         locked_run.steps_used = tracker.steps_used
                         locked_run.tokens_used = tracker.ledger.total_tokens
                         locked_run.cost_usd = tracker.ledger.total_cost_usd
 
-                        if fail_to_pass_passed and pass_to_pass_passed:
+                        if report.overall_passed:
                             await append_run_event(
                                 session,
                                 run_id=locked_run.id,
@@ -1093,8 +1168,9 @@ class AgentOrchestrator:
                         reason="verification_failed_retrying",
                         metadata={
                             "patch_id": str(active_patch_id),
-                            "fail_to_pass_passed": fail_to_pass_passed,
-                            "pass_to_pass_passed": pass_to_pass_passed,
+                            "fail_to_pass_passed": report.fail_to_pass_passed,
+                            "pass_to_pass_passed": report.pass_to_pass_passed,
+                            "summary_reasons": report.summary_reasons,
                             "guardrails": tracker.snapshot(),
                         },
                     )
@@ -1106,7 +1182,7 @@ class AgentOrchestrator:
                                 "Two-stage verification failed. Inspect the logs below and "
                                 "re-diagnose a corrected minimal fix:\n"
                                 + wrap_untrusted_data(
-                                    json.dumps(stage_outputs, sort_keys=True),
+                                    json.dumps(verification_payload, sort_keys=True),
                                     source="verification_feedback",
                                 )
                             ),
