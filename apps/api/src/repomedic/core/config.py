@@ -62,6 +62,22 @@ class AppSettings(BaseSettings):
         default=None,
         description="Gemini API key for embeddings and Phase 3 reasoning. Never log or expose.",
     )
+    gemini_model: str = Field(
+        default="gemini-2.5-flash",
+        description="Default Gemini model identifier for Phase 3 agent reasoning (ADR-0002).",
+    )
+    xai_api_key: str | None = Field(
+        default=None,
+        description="xAI API key for Grok fallback reasoning. Never log or expose.",
+    )
+    xai_base_url: str = Field(
+        default="https://api.x.ai/v1",
+        description="Base URL for the xAI OpenAI-compatible chat completions API.",
+    )
+    xai_model: str = Field(
+        default="grok-3-mini",
+        description="Default xAI Grok model identifier for fallback reasoning (ADR-0002).",
+    )
 
 
 class SandboxSettings(BaseSettings):

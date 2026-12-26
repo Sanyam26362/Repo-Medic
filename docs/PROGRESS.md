@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 3 Slice 3.1 Complete — Ready for Phase 3 Slice 3.2**
+**Phase 3 Slice 3.2 Complete — Ready for Phase 3 Slice 3.3**
 
 - Last updated: `2026-12-26`
-- Branch: `phase-3/tool-contracts-and-registry` (base commit: `c04bdae fix(indexing): harden retrieval tx boundary, snapshot locking, DLQ failure state, and git/webhook security`; uncommitted Phase 3 Slice 3.1)
+- Branch: `phase-3/llm-provider-and-cost-accounting` (base commit: `966b551 feat(agent): add 8 controlled Pydantic tool contracts, framing, patch validator, and ToolRegistry`; uncommitted Phase 3 Slice 3.2)
 
 ---
 
@@ -120,6 +120,13 @@
 - [x] `apps/api/src/repomedic/modules/agent/registry.py` & `__init__.py`: `canonical_args_hash` (64-char lowercase SHA-256), `ToolExecutionContext`, `ToolDefinition`, `ToolExecutionResult`, and `ToolRegistry` enforcing `extra="forbid"`, `ToolPinMismatchError` (`commit_sha`/`snapshot_id`/`run_id`), `ConfidenceGateRequiredError` on `apply_patch` when `confidence_gate_passed=False`, short per-call DB sessions for read tools (never held across `SandboxAdapter`), safe `get_file` checks (missing/dir/binary/oversize > 1 MiB/escaping symlink), and `<untrusted_data>` wrapping on every untrusted output string
 - [x] Added offline unit tests (`apps/api/tests/test_agent_tools.py`, 54 tests) and live PostgreSQL 16 + `pgvector` integration test (`apps/api/tests/test_agent_tools_integration.py`, 1 test verifying 2-commit isolation, injection neutralization, pin mismatch, and clean teardown)
 
+### Part 13 — Phase 3.2 Typed `LLMProvider` Abstraction (Gemini Primary -> Grok xAI Fallback) & Token/USD Cost Accounting
+- [x] `apps/api/src/repomedic/core/config.py` (`AppSettings` only; `SandboxSettings` untouched): added `gemini_model` (`"gemini-2.5-flash"`), `xai_api_key` (never logged/exposed), `xai_base_url` (`"https://api.x.ai/v1"`), and `xai_model` (`"grok-3-mini"`)
+- [x] `apps/api/src/repomedic/modules/agent/pricing.py`: `ModelPricing`, `DEFAULT_MODEL_PRICING` (`gemini-2.5-pro`, `gemini-2.5-flash`, `gemini-2.0-flash`, `grok-3`, `grok-3-mini`, `grok-code-fast-1`), conservative non-zero `FALLBACK_MODEL_PRICING` (with `structlog` warning), `lookup_model_pricing`, pure `Decimal` `0.0001`-quantized `calculate_cost_usd`, `CostEntry`, and `CostLedger`
+- [x] `apps/api/src/repomedic/modules/agent/llm.py`: typed error hierarchy (`LLMError`, `LLMConfigurationError`, `LLMProviderError`, `LLMResponseParseError`), frozen Pydantic v2 models (`LLMToolCall`, `LLMMessage`, `LLMUsage`, `LLMResponse`), `LLMProvider` protocol, `sanitize_schema_for_gemini` (dereferencing local `$defs`/`$ref`, collapsing nullable `anyOf`, stripping unsupported keywords), `GeminiLLMProvider` (`x-goog-api-key` header only, retries `429`/`5xx`/transport, fails fast on `400`/`401`/`403`, key redaction + `from None`), `GrokLLMProvider` (`Authorization: Bearer`, OpenAI-compatible chat completions + strict `function.arguments` JSON object parsing), `FallbackLLMProvider` (switches on `LLMProviderError`, sets `fallback_used=True`, logs `llm.fallback_triggered`), offline `FakeLLMProvider`, and `build_llm_provider`
+- [x] Exported new public symbols from `apps/api/src/repomedic/modules/agent/__init__.py`
+- [x] Added offline unit tests (`apps/api/tests/test_llm_providers.py`, 12 tests using `httpx.MockTransport` — zero live API calls)
+
 ---
 
 ## Files Created / Modified
@@ -157,6 +164,9 @@
   - Phase 3.1:
     - Modified: `src/repomedic/modules/agent/__init__.py`
     - Created: `src/repomedic/modules/agent/framing.py`, `src/repomedic/modules/agent/schemas.py`, `src/repomedic/modules/agent/patching.py`, `src/repomedic/modules/agent/sandbox_adapter.py`, `src/repomedic/modules/agent/registry.py`, `tests/test_agent_tools.py`, `tests/test_agent_tools_integration.py`
+  - Phase 3.2:
+    - Modified: `src/repomedic/core/config.py`, `src/repomedic/modules/agent/__init__.py`
+    - Created: `src/repomedic/modules/agent/pricing.py`, `src/repomedic/modules/agent/llm.py`, `tests/test_llm_providers.py`
 - **Workers (`apps/workers/`):** `Dockerfile`, `indexer_worker.py`, `agent_worker.py`
 - **Frontend (`apps/web/`):** Next.js 16 scaffold (`package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`)
 - **Infra (`infra/`):** `postgres/init.sql`, `sandbox/Dockerfile.python-base`
@@ -164,6 +174,15 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 3.2 Backend (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 69 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\pytest.exe -v -m "not integration"` | `0` | `268 passed, 48 deselected in 4.55s` |
+| `.\.venv\Scripts\pytest.exe -v` | `0` | `316 passed in 20.12s` |
 
 ### Phase 3.1 Backend (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |
@@ -344,7 +363,7 @@
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 3 — Slice 3.2: LLM Provider Abstraction & Cost Accounting** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), and [`adr/0002-model-providers-and-embedding-strategy.md`](adr/0002-model-providers-and-embedding-strategy.md)):
+Begin **Phase 3 — Slice 3.3: Guardrails & Root-Cause Confidence Gate** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
 
-1. Implement the `LLMProvider` abstraction under `apps/api/src/repomedic/modules/agent/` (Gemini primary → Grok xAI fallback with structured tool-call support, strict Pydantic parsing, key sanitization, and exact token & USD cost accounting per call) plus offline unit tests using `httpx.MockTransport`.
-2. Follow with Slices 3.3–3.4: bounded agent orchestrator (`max_steps = 15`, token/USD budget, wall-clock timeout, duplicate tool-call loop detector using `canonical_args_hash`, structured Root-Cause Confidence Gate gating `ToolExecutionContext.confidence_gate_passed`, and `run_steps` / `run_events` persistence).
+1. Implement deterministic guardrails under `apps/api/src/repomedic/modules/agent/`: `max_steps = 15`, hard token & USD budget enforcement (using `CostLedger` / `LLMUsage`), wall-clock timeout, duplicate tool-call loop detector (using `canonical_args_hash`), and structured Pydantic Root-Cause Confidence Gate (`root_cause`, `evidence_refs`, `affected_files`, `confidence_score`, `reproduction_plan`) controlling `ToolExecutionContext.confidence_gate_passed` and clean transitions to `BUDGET_EXCEEDED`, `TIMED_OUT`, and `LOW_CONFIDENCE`.
+2. Follow with Slice 3.4: bounded `AgentOrchestrator` loop, `run_steps`/`run_events` persistence, and `apps/workers/agent_worker.py` wiring.
