@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 7 In Progress — Slice 7.1 Complete — Ready for Phase 7 Slice 7.2**
+**Phase 7 In Progress — Slices 7.1–7.2 Complete — Ready for Phase 7 Slice 7.3**
 
 - Last updated: `2026-12-26`
-- Branch: `phase-7/adversarial-prompt-injection-suite` (uncommitted Phase 7 Slice 7.1)
+- Branch: `phase-7/adversarial-prompt-injection-suite` (Slice 7.1 staged; Slice 7.2 unstaged)
 
 ---
 
@@ -251,6 +251,11 @@
   - `apps/api/src/repomedic/modules/agent/patching.py`: apply `posixpath.normpath` inside `_normalize_rel_posix` so direct `is_protected_path("a/../.github/workflows/ci.yml")` returns `True` (not only via `resolve_safe_path`)
   - `apps/api/src/repomedic/modules/agent/sandbox_adapter.py`: reject Windows drive-relative paths (`bool(PureWindowsPath(file_part).drive)`, e.g., `C:evil.py`) in `_validate_safe_relative_path`
 
+### Part 28 — Phase 7.2 Container Breakout, Fork-Bomb, OOM, Symlink-Escape & Secret-Leak Suite
+- [x] Created offline adversarial unit suite `apps/api/tests/test_sandbox_adversarial_unit.py` (28 tests, zero Docker daemon calls): fail-closed `validate_container_security_config` tamper matrix (`privileged`, `cap_add`, `devices`, `pid_mode`/`ipc_mode`/`uts_mode`, `seccomp:unconfined`, missing `no-new-privileges`, `tmpfs` missing `noexec`/`nosuid`/`nodev`, `:rw` `/workspace` mount, Docker socket `/var/run/docker.sock` & `//./pipe/docker_engine`, `snapshot_root` & parent mount, `memswap_limit != mem_limit`, `network_mode`, `user`, `read_only`, `cap_drop`, extra secret env keys); pre-container symlink-escape matrix (escaping file/dir/chained/dangling symlinks -> `PathEscapeError` with 0 containers & cleaned `repomedic-sbx-*` temp dirs, safe intra-repo symlink skipped safely, hostile overlay paths `../escape.py`/`.github/workflows/ci.yml`/`.git/hooks/post-checkout`/`.env`/`sub/../.env` blocked); and `_read_bounded_stream`/`_decode_bounded` truncation cap verification
+- [x] Created live Docker adversarial integration suite `apps/api/tests/test_sandbox_adversarial_integration.py` (7 `@pytest.mark.integration` tests against `repomedic-sandbox-python:latest` on Docker Engine `29.8.0`): breakout & privilege-escalation resistance (UID/GID `10001`, `CapEff==0`, `CapPrm==0`, `NoNewPrivs==1`, no Docker socket, `setuid(0)` `PermissionError`, `/`/`/etc`/`/workspace` read-only, `/tmp` `noexec` blocking script execution, DNS/TCP/RAW socket failures); fork-bomb containment (`pids_limit=32`); OOM kill without swap (`memory_limit="64m"`, `exit_code == 137`); `/tmp` tmpfs size cap (`tmpfs_size="8m"`, `ENOSPC`); live output-flood truncation (`> 450 KiB` bounded to `<= MAX_STREAM_BYTES + 128` with marker); host secret absence across `os.environ`, `/proc/self/environ`, and `git` commands (all 6 sentinels absent); and live symlink-escape rejection (`PathEscapeError` before container creation) — all verifying `0` remaining containers and `0` leaked `repomedic-sbx-*` temp dirs
+- [x] No production bugs discovered in `modules/sandbox/` during Slice 7.2 red-teaming; `security.py`, `workspace.py`, and `docker_runner.py` remained unmodified
+
 ---
 
 ## Files Created / Modified
@@ -327,6 +332,8 @@
   - Phase 7.1:
     - Modified: `src/repomedic/modules/agent/framing.py`, `src/repomedic/modules/agent/patching.py`, `src/repomedic/modules/agent/sandbox_adapter.py`, `src/repomedic/modules/github/pr_body.py`
     - Created: `tests/test_adversarial_prompt_injection.py`, `tests/test_adversarial_prompt_injection_integration.py`
+  - Phase 7.2:
+    - Created: `tests/test_sandbox_adversarial_unit.py`, `tests/test_sandbox_adversarial_integration.py`
 - **Workers (`apps/workers/`):** `Dockerfile`, `indexer_worker.py`, `agent_worker.py`
 - **Frontend (`apps/web/`):**
   - Phase 0 scaffold: `package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`
@@ -338,6 +345,21 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 7.2 Container Breakout, Fork-Bomb, OOM, Symlink-Escape & Secret-Leak Suite (`apps/api`, Docker Engine `29.8.0`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `docker compose config --quiet` | `0` | Valid |
+| `docker compose --profile workers config --quiet` | `0` | Valid |
+| `.\.venv\Scripts\alembic.exe check` | `0` | `No new upgrade operations detected.` |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 110 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\pytest.exe -v tests/test_sandbox_adversarial_unit.py tests/test_sandbox_adversarial_integration.py` | `0` | `35 passed in 13.54s` |
+| `.\.venv\Scripts\pytest.exe -q -m "not integration"` | `0` | `604 passed, 98 deselected in 9.76s` |
+| `docker ps -a --filter label=repomedic.sandbox=true --format "{{.ID}} {{.Status}}"` | `0` | Empty (zero leaked sandbox containers) |
+
+- Live cleanup check verified `0` stray DB rows across all 13 public tables (`DB_TABLES=13 DB_NONZERO={}`), `0` stray Redis keys (`REDIS_KEYS=0 []`), `0` leaked `repomedic-sbx-*` temp dirs, and LF line endings (`CRLF_FILES= []`) on both created Slice 7.2 files.
 
 ### Phase 7.1 Adversarial Prompt-Injection & Guardrail Red-Team Suite (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |
@@ -730,7 +752,7 @@
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 7 — Security Hardening, Failure Testing & Reliability Drills (Slice 7.2)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
+Begin **Phase 7 — Security Hardening, Failure Testing & Reliability Drills (Slice 7.3)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
 
-1. Build the container breakout / fork-bomb / memory-exhaustion (OOM) / tmpfs-overflow / symlink-escape / secret-leak Docker sandbox drill suite against `repomedic-sandbox-python:latest`.
-2. Follow with Slice 7.3 (worker kill & restart `XAUTOCLAIM` recovery drills) and Slice 7.4 (rate limits, structured alert hooks, OpenTelemetry trace export, and GitHub router/auth hardening).
+1. Build worker kill & restart recovery drills verifying Redis Streams `XAUTOCLAIM` reclamation, idempotent state-machine resumption, and zero duplicate PRs or corrupted state for both `indexer_worker` and `agent_worker`.
+2. Follow with Slice 7.4 (rate limits, structured alert hooks, OpenTelemetry trace export, and GitHub router/auth hardening).
