@@ -25,7 +25,11 @@ from repomedic.modules.indexing.snapshot_store import validate_commit_sha
 from repomedic.modules.repos.models import Repository
 from repomedic.modules.runs.models import Run, RunState
 from repomedic.modules.runs.outbox import enqueue_outbox_event
-from repomedic.modules.runs.service import append_run_event, transition_run_state
+from repomedic.modules.runs.service import (
+    append_run_event,
+    commit_and_publish_run_events,
+    transition_run_state,
+)
 from repomedic.modules.runs.state_machine import RunNotFoundError, is_terminal
 from repomedic.modules.runs.worker_consumer import WorkerStreamSpec
 
@@ -138,7 +142,7 @@ async def handle_indexing_message(
                         reason="indexing_started",
                         metadata={"consumer": consumer, "stream_message_id": message.message_id},
                     )
-                await session.commit()
+                await commit_and_publish_run_events(session, redis_client)
             else:
                 raise ValueError(
                     f"Unexpected run state {current_state.value} for indexing job {run_id}"
@@ -238,7 +242,7 @@ async def handle_indexing_message(
                         "commit_sha": result.commit_sha,
                     },
                 )
-            await session.commit()
+            await commit_and_publish_run_events(session, redis_client)
 
         # XACK strictly after DB commit succeeds.
         await ack_message(
@@ -289,7 +293,7 @@ async def handle_indexing_message(
                                 reason="indexing_dead_lettered",
                                 error_message=error_text[:2000],
                             )
-                            await fail_session.commit()
+                            await commit_and_publish_run_events(fail_session, redis_client)
                 except Exception as db_exc:  # noqa: BLE001 - DLQ must still complete
                     logger.warning(
                         "worker.dead_letter_state_update_failed",

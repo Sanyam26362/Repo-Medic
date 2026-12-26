@@ -8,6 +8,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, ValidationError
+from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -36,7 +37,11 @@ from repomedic.modules.indexing.snapshot_store import InvalidCommitShaError, val
 from repomedic.modules.issues.models import Issue
 from repomedic.modules.repos.models import Repository
 from repomedic.modules.runs.models import Patch, Run, RunState
-from repomedic.modules.runs.service import append_run_event, transition_run_state
+from repomedic.modules.runs.service import (
+    append_run_event,
+    commit_and_publish_run_events,
+    transition_run_state,
+)
 from repomedic.modules.sandbox.verifier import (
     VerificationReport,
     validate_workspace_for_verification,
@@ -463,6 +468,7 @@ async def _persist_pr_and_transition(
     published: PublishedBranchResult,
     pr: GitHubPullRequest,
     adopted_existing_pr: bool,
+    redis_client: Redis | None = None,
 ) -> tuple[PullRequest, bool]:
     """Short TX 2: lock run, idempotently upsert PullRequest, transition VERIFYING -> PR_CREATED."""
     async with session_factory() as session:
@@ -562,7 +568,7 @@ async def _persist_pr_and_transition(
             lock_run=False,
         )
 
-        await session.commit()
+        await commit_and_publish_run_events(session, redis_client)
         return pr_row, adopted_existing_pr or reused_db
 
 
@@ -574,6 +580,7 @@ async def create_pr_for_verified_run(
     snapshot_root: Path,
     dry_run: bool = False,
     draft: bool = False,
+    redis_client: Redis | None = None,
 ) -> PRCreationResult:
     """Publish a verified run's patch to GitHub, open an evidence-backed PR, and persist state.
 
@@ -684,6 +691,7 @@ async def create_pr_for_verified_run(
         published=published,
         pr=pr,
         adopted_existing_pr=adopted_existing_pr,
+        redis_client=redis_client,
     )
     logger.info(
         "github.pr_pipeline.completed",

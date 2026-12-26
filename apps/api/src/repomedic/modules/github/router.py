@@ -6,6 +6,7 @@ import json
 
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import JSONResponse
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from repomedic.core.config import Settings
@@ -81,6 +82,7 @@ async def receive_github_webhook(request: Request) -> JSONResponse:
     payload: dict[str, object] = {str(k): v for k, v in decoded_body.items()}
     session_factory: async_sessionmaker[AsyncSession] = request.app.state.session_factory
     github_client: GitHubClient | None = getattr(request.app.state, "github_client", None)
+    redis_client: Redis | None = getattr(request.app.state, "redis_client", None)
     try:
         result = await process_github_webhook(
             session_factory=session_factory,
@@ -89,6 +91,7 @@ async def receive_github_webhook(request: Request) -> JSONResponse:
             event_type=event_type,
             signature_valid=signature_valid,
             payload=payload,
+            redis_client=redis_client,
         )
     except GitHubError as exc:
         raise HTTPException(

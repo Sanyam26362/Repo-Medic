@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 5 Complete — All Exit Gates Verified — Ready for Phase 6 Slice 6.1**
+**Phase 6 In Progress — Slice 6.1 Complete — Ready for Phase 6 Slice 6.2**
 
 - Last updated: `2026-12-26`
-- Branch: `phase-5/github-webhooks-and-pr-tracking` (uncommitted Phase 5 Slice 5.4)
+- Branch: `phase-6/sse-and-observability-api` (uncommitted Phase 6 Slice 6.1)
 
 ---
 
@@ -211,12 +211,20 @@
 - [x] Extended `apps/api/tests/test_github_webhook_unit.py` (OpenAPI route check + `502` mapping + response contract check) and added live Postgres/Redis integration suite `apps/api/tests/test_github_webhooks_phase5_integration.py` (2 tests covering real-format `issues.opened` SHA lookup, `installation_id` backfill, `502` retry recovery, duplicate suppression, full `pull_request` lifecycle, `check_run`/`check_suite` tracking, invalid HMAC `401`, untracked PR `ignored`, and `GET /api/runs/{run_id}/pull-request` `200`/`404`)
 - [x] **Phase 5 Exit Gates Verified:** Invalid HMAC signatures rejected with `401` before DB/GitHub calls; duplicate delivery IDs processed once across `issues`, `pull_request`, and `check_run`/`check_suite`; full `QUEUED -> PR_CREATED` E2E pipeline produces a clean branch + PR referencing exact pinned `commit_sha` and complete Fail-to-Pass/Pass-to-Pass/confidence/cost evidence; PR lifecycle and check-run statuses tracked cleanly; `521 passed` across full live Postgres + Redis + Docker suite with zero leaks
 
+### Part 23 — Phase 6.1 ADR-0003, Post-Commit Redis Pub/Sub Run Event Publisher & Native FastAPI SSE Stream
+- [x] Added `docs/adr/0003-sse-streaming-and-observability-api.md` documenting preservation of `GET /api/runs/{run_id}/events` (JSON) alongside native `fastapi.sse.EventSourceResponse` on `GET /api/runs/{run_id}/events/stream` and post-commit Redis Pub/Sub publishing (`runs:{run_id}:events`) with subscribe-before-replay and `seq` deduplication
+- [x] Implemented `apps/api/src/repomedic/modules/runs/pubsub.py`: `run_events_channel`, `parse_last_event_id` (header precedence, strict non-negative ASCII digits validation), best-effort `publish_run_events` (ascending `(run_id, seq)` order, exact `RunEventResponse` JSON, warns `run_events.pubsub_publish_failed` and swallows transient Redis errors), and `stream_run_events` (subscribe-before-replay, short per-query DB sessions, `seq <= last_sent_seq` deduplication, gap-recovery Postgres catch-up, malformed Pub/Sub JSON skip, idle keepalive comments, `close_on_terminal=False` default with co-committed trailing event drain when `True`, and guaranteed `unsubscribe`/`aclose` in `finally`)
+- [x] Updated `apps/api/src/repomedic/modules/runs/service.py` keeping `append_run_event` and `transition_run_state` strictly `flush()`-only with unchanged signatures while tracking flushed `RunEvent` rows on `session.sync_session.info` (with once-per-session `after_rollback` clearing and graceful fallback for lightweight fake sessions without `sync_session`); added `pop_pending_run_events`, `clear_pending_run_events`, and `commit_and_publish_run_events` (snapshots `RunEventResponse` before `commit()`, publishes strictly after `commit()` succeeds)
+- [x] Wired optional `redis_client: Redis | None = None` and post-commit `commit_and_publish_run_events` into `modules/github/{service,router,pr_service}.py`, `modules/indexing/worker_handler.py`, `modules/agent/{orchestrator,worker_handler}.py`, and `modules/runs/worker_consumer.py`
+- [x] Added native SSE endpoint `GET /api/runs/{run_id}/events/stream` (`response_class=EventSourceResponse`, `Last-Event-ID` header / `after_seq` / `close_on_terminal`, pre-stream dependency returning `400` on invalid `Last-Event-ID` and `404` on unknown `run_id`, `Cache-Control: no-cache` and `X-Accel-Buffering: no` emitted by FastAPI) in `apps/api/src/repomedic/modules/runs/router.py` while keeping `GET /api/runs/{run_id}/events` (JSON) unchanged; exported new helpers from `apps/api/src/repomedic/modules/runs/__init__.py`
+- [x] Added offline unit tests (`apps/api/tests/test_run_events_sse_unit.py`, 20 tests) and live Postgres 16 + Redis 7 integration tests (`apps/api/tests/test_run_events_sse_integration.py`, 2 tests using deterministic `pubsub_numsub` readiness synchronization, pre-started publisher task over `httpx.ASGITransport`, reconnect replay, live duplicate suppression, and rollback isolation)
+
 ---
 
 ## Files Created / Modified
 
 - **Root & `.github/`:** `.gitattributes`, `.gitignore`, `.env.example`, `AGENTS.md`, `CLAUDE.md`, `README.md`, `docker-compose.yml`, `.github/copilot-instructions.md`
-- **Docs & Evals:** `docs/SPEC.md`, `docs/ARCHITECTURE.md`, `docs/PHASES.md`, `docs/CONVENTIONS.md`, `docs/PROGRESS.md`, `docs/adr/0001-modular-monolith-and-stack.md`, `docs/adr/0002-model-providers-and-embedding-strategy.md`, `evals/README.md`
+- **Docs & Evals:** `docs/SPEC.md`, `docs/ARCHITECTURE.md`, `docs/PHASES.md`, `docs/CONVENTIONS.md`, `docs/PROGRESS.md`, `docs/adr/0001-modular-monolith-and-stack.md`, `docs/adr/0002-model-providers-and-embedding-strategy.md`, `docs/adr/0003-sse-streaming-and-observability-api.md`, `evals/README.md`
 - **Backend (`apps/api/`):**
   - Phase 0: `pyproject.toml`, `Dockerfile`, `alembic.ini`, `alembic/env.py`, `alembic/script.py.mako`, `alembic/versions/.gitkeep`, `src/repomedic/__init__.py`, `src/repomedic/main.py`, `src/repomedic/core/__init__.py`, `src/repomedic/core/config.py`, `src/repomedic/core/logging.py`, `src/repomedic/core/telemetry.py`, `src/repomedic/core/db.py`, `src/repomedic/core/redis.py`, `src/repomedic/modules/__init__.py`, `src/repomedic/modules/{repos,issues,runs,indexing,agent,sandbox,github,evals}/__init__.py`, `tests/__init__.py`, `tests/test_health.py`
   - Phase 1.1:
@@ -278,6 +286,9 @@
   - Phase 5.4:
     - Modified: `src/repomedic/modules/github/client.py`, `src/repomedic/modules/github/__init__.py`, `src/repomedic/modules/github/schemas.py`, `src/repomedic/modules/github/service.py`, `src/repomedic/modules/github/router.py`, `src/repomedic/main.py`, `src/repomedic/modules/runs/router.py`, `apps/workers/indexer_worker.py`, `apps/workers/agent_worker.py`, `tests/test_github_webhook_unit.py`
     - Created: `tests/test_github_webhooks_phase5_integration.py`
+  - Phase 6.1:
+    - Modified: `src/repomedic/modules/runs/service.py`, `src/repomedic/modules/runs/router.py`, `src/repomedic/modules/runs/__init__.py`, `src/repomedic/modules/runs/worker_consumer.py`, `src/repomedic/modules/github/service.py`, `src/repomedic/modules/github/router.py`, `src/repomedic/modules/github/pr_service.py`, `src/repomedic/modules/indexing/worker_handler.py`, `src/repomedic/modules/agent/orchestrator.py`, `src/repomedic/modules/agent/worker_handler.py`
+    - Created: `docs/adr/0003-sse-streaming-and-observability-api.md`, `src/repomedic/modules/runs/pubsub.py`, `tests/test_run_events_sse_unit.py`, `tests/test_run_events_sse_integration.py`
 - **Workers (`apps/workers/`):** `Dockerfile`, `indexer_worker.py`, `agent_worker.py`
 - **Frontend (`apps/web/`):** Next.js 16 scaffold (`package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`)
 - **Infra (`infra/`):** `postgres/init.sql`, `sandbox/Dockerfile.python-base`
@@ -285,6 +296,19 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 6.1 ADR-0003, Post-Commit Redis Pub/Sub & Native FastAPI SSE (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `docker compose config --quiet` | `0` | Valid |
+| `docker compose --profile workers config --quiet` | `0` | Valid |
+| `.\.venv\Scripts\alembic.exe check` | `0` | `No new upgrade operations detected.` |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 101 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\pytest.exe -v tests/test_run_events_sse_unit.py tests/test_run_events_sse_integration.py` | `0` | `22 passed in 1.89s` |
+| `.\.venv\Scripts\pytest.exe -q -m "not integration"` | `0` | `456 passed, 87 deselected in 7.69s` |
+| `.\.venv\Scripts\pytest.exe -q tests/test_api_and_webhooks_integration.py tests/test_github_webhooks_phase5_integration.py tests/test_run_state_machine_integration.py` | `0` | `17 passed in 2.92s` |
 
 ### Phase 5.4 Webhook SHA Resolution, PR/Check Tracking & Phase 5 Exit Gate (`apps/api`, Docker Engine `29.8.0`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |
@@ -609,7 +633,7 @@
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 6 — Real-Time Observability & Next.js Dashboard (Slice 6.1)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
+Begin **Phase 6 — Real-Time Observability & Next.js Dashboard (Slice 6.2)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), and [`adr/0003-sse-streaming-and-observability-api.md`](adr/0003-sse-streaming-and-observability-api.md)):
 
-1. Implement FastAPI native SSE streaming (`EventSourceResponse` on `GET /api/runs/{run_id}/events` with `Last-Event-ID` PostgreSQL replay + Redis Pub/Sub live tailing + `seq` deduplication + keepalives).
-2. Regenerate TypeScript OpenAPI types (`npm run gen:api`) and build the 4 thin Next.js 16 dashboard views (`/repos`, `/runs`, `/runs/[id]` live trace + diff/verification inspector, `/evals`).
+1. Add the missing read-only observability endpoints (`/snapshots`, `/steps`, `/patches`, `/issue`, `/evals`) needed by the dashboard views.
+2. Regenerate TypeScript OpenAPI types (`npm run gen:api`) and build the 4 thin Next.js 16 dashboard views (`/repos`, `/runs`, `/runs/[id]` live trace + diff/verification inspector, `/evals`) in Slices 6.2–6.4.

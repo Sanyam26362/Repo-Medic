@@ -26,9 +26,11 @@ from repomedic.modules.issues.models import Issue, IssueState
 from repomedic.modules.repos.models import Repository
 from repomedic.modules.runs.models import Run, RunState
 from repomedic.modules.runs.outbox import enqueue_outbox_event
-from repomedic.modules.runs.service import append_run_event
+from repomedic.modules.runs.service import append_run_event, commit_and_publish_run_events
 
 if TYPE_CHECKING:
+    from redis.asyncio import Redis
+
     from repomedic.modules.github.client import GitHubClient
 
 logger = get_logger(__name__)
@@ -153,6 +155,7 @@ async def _handle_pull_request_event(
     delivery_id: str,
     event_type: str,
     payload: Mapping[str, object],
+    redis_client: Redis | None = None,
 ) -> WebhookIngestionResponse:
     action = payload.get("action")
     if action not in ("closed", "reopened", "synchronize"):
@@ -268,7 +271,7 @@ async def _handle_pull_request_event(
         delivery_id=delivery_id,
         delivery_status=WebhookDeliveryStatus.PROCESSED,
     )
-    await session.commit()
+    await commit_and_publish_run_events(session, redis_client)
 
     logger.info(
         "webhook.pull_request_tracked",
@@ -342,6 +345,7 @@ async def _handle_check_event(
     delivery_id: str,
     event_type: str,
     payload: Mapping[str, object],
+    redis_client: Redis | None = None,
 ) -> WebhookIngestionResponse:
     if payload.get("action") != "completed":
         return await _ignore_delivery(
@@ -442,7 +446,7 @@ async def _handle_check_event(
         delivery_id=delivery_id,
         delivery_status=WebhookDeliveryStatus.PROCESSED,
     )
-    await session.commit()
+    await commit_and_publish_run_events(session, redis_client)
 
     logger.info(
         "webhook.check_tracked",
@@ -468,6 +472,7 @@ async def process_github_webhook(
     event_type: str,
     signature_valid: bool,
     payload: dict[str, object],
+    redis_client: Redis | None = None,
 ) -> WebhookIngestionResponse:
     """Resolve missing base `commit_sha` outside DB TX, then ingest webhook atomically."""
     resolved_commit_sha: str | None = None
@@ -530,6 +535,7 @@ async def process_github_webhook(
             signature_valid=signature_valid,
             payload=payload,
             resolved_commit_sha=resolved_commit_sha,
+            redis_client=redis_client,
         )
 
 
@@ -541,6 +547,7 @@ async def ingest_github_webhook(
     signature_valid: bool,
     payload: dict[str, object],
     resolved_commit_sha: str | None = None,
+    redis_client: Redis | None = None,
 ) -> WebhookIngestionResponse:
     """Atomically deduplicate and ingest a GitHub webhook inside one DB transaction."""
     insert_stmt = (
@@ -572,6 +579,7 @@ async def ingest_github_webhook(
             delivery_id=delivery_id,
             event_type=event_type,
             payload=payload,
+            redis_client=redis_client,
         )
 
     if event_type in ("check_run", "check_suite"):
@@ -580,6 +588,7 @@ async def ingest_github_webhook(
             delivery_id=delivery_id,
             event_type=event_type,
             payload=payload,
+            redis_client=redis_client,
         )
 
     if event_type != "issues" or payload.get("action") != "opened":
@@ -730,7 +739,7 @@ async def ingest_github_webhook(
         delivery_id=delivery_id,
         delivery_status=WebhookDeliveryStatus.PROCESSED,
     )
-    await session.commit()
+    await commit_and_publish_run_events(session, redis_client)
 
     logger.info(
         "webhook.accepted",

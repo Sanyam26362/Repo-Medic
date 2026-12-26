@@ -15,9 +15,18 @@ from repomedic.modules.runs.outbox import (
     backoff_seconds,
     enqueue_outbox_event,
 )
+from repomedic.modules.runs.pubsub import (
+    parse_last_event_id,
+    publish_run_events,
+    run_events_channel,
+    stream_run_events,
+)
 from repomedic.modules.runs.service import (
     TransitionResult,
     append_run_event,
+    clear_pending_run_events,
+    commit_and_publish_run_events,
+    pop_pending_run_events,
     transition_run_state,
 )
 from repomedic.modules.runs.state_machine import (
@@ -59,11 +68,18 @@ __all__ = [
     "append_run_event",
     "backoff_seconds",
     "can_transition",
+    "clear_pending_run_events",
+    "commit_and_publish_run_events",
     "consume_once",
     "enqueue_outbox_event",
     "is_terminal",
+    "parse_last_event_id",
+    "pop_pending_run_events",
     "process_raw_message",
+    "publish_run_events",
+    "run_events_channel",
     "run_worker_loop",
+    "stream_run_events",
     "transition_run_state",
     "validate_transition",
 ]

@@ -20,7 +20,7 @@ from repomedic.core.streams import (
     reclaim_stale_messages,
     send_to_dlq,
 )
-from repomedic.modules.runs.service import append_run_event
+from repomedic.modules.runs.service import append_run_event, commit_and_publish_run_events
 
 logger = get_logger(__name__)
 
@@ -86,7 +86,7 @@ async def process_raw_message(
                 },
                 lock_run=True,
             )
-            await session.commit()
+            await commit_and_publish_run_events(session, redis_client)
 
         await ack_message(
             redis_client,

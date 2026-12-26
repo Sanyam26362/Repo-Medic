@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, ValidationError
+from redis.asyncio import Redis
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -60,7 +61,11 @@ from repomedic.modules.indexing.snapshot_store import PathEscapeError, validate_
 from repomedic.modules.issues.models import Issue
 from repomedic.modules.repos.models import Repository
 from repomedic.modules.runs.models import Patch, Run, RunState, RunStep, RunStepStatus
-from repomedic.modules.runs.service import append_run_event, transition_run_state
+from repomedic.modules.runs.service import (
+    append_run_event,
+    commit_and_publish_run_events,
+    transition_run_state,
+)
 from repomedic.modules.runs.state_machine import RunNotFoundError, can_transition, is_terminal
 from repomedic.modules.sandbox.verifier import (
     StageVerificationArtifact,
@@ -161,6 +166,7 @@ class AgentOrchestrator:
         guardrail_config: GuardrailConfig | None = None,
         confidence_config: ConfidenceGateConfig | None = None,
         clock: Callable[[], float] = time.monotonic,
+        redis_client: Redis | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._llm_provider = llm_provider
@@ -171,6 +177,7 @@ class AgentOrchestrator:
         self._guardrail_config = guardrail_config
         self._confidence_config = confidence_config
         self._clock = clock
+        self._redis_client = redis_client
 
     async def _persist_step_and_rollup(
         self,
@@ -413,7 +420,7 @@ class AgentOrchestrator:
                     metadata=metadata,
                 )
             persisted_state = RunState(locked_run.state)
-            await session.commit()
+            await commit_and_publish_run_events(session, self._redis_client)
             return persisted_state
 
     async def run(self, run_id: uuid.UUID) -> OrchestratorResult:
@@ -976,7 +983,7 @@ class AgentOrchestrator:
                                 "diff_sha256": patch.diff_sha256,
                             },
                         )
-                        await session.commit()
+                        await commit_and_publish_run_events(session, self._redis_client)
                     current_state = RunState.VERIFYING
                     continue
 
@@ -1044,7 +1051,7 @@ class AgentOrchestrator:
                                 error_message="; ".join(static_report.errors)[:2000],
                                 metadata=tracker.snapshot(),
                             )
-                            await session.commit()
+                            await commit_and_publish_run_events(session, self._redis_client)
                         return OrchestratorResult(
                             run_id=run_id,
                             final_state=RunState.FAILED,
@@ -1145,7 +1152,7 @@ class AgentOrchestrator:
                                 },
                                 lock_run=False,
                             )
-                            await session.commit()
+                            await commit_and_publish_run_events(session, self._redis_client)
                             return OrchestratorResult(
                                 run_id=run_id,
                                 final_state=RunState.VERIFYING,
