@@ -23,6 +23,7 @@ from repomedic.core.db import (
 from repomedic.core.logging import CorrelationIdMiddleware, configure_logging, get_logger
 from repomedic.core.redis import check_redis_health, create_redis_client
 from repomedic.core.telemetry import setup_telemetry
+from repomedic.modules.evals.router import router as evals_router
 from repomedic.modules.github import (
     GitHubClient,
     HttpxGitHubClient,
@@ -127,6 +128,7 @@ def create_app(
     application.add_middleware(CorrelationIdMiddleware)
     application.include_router(repos_router)
     application.include_router(runs_router)
+    application.include_router(evals_router)
     application.include_router(github_webhook_router)
 
     @application.get("/healthz", response_model=HealthResponse, tags=["health"])

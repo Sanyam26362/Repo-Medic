@@ -46,3 +46,43 @@ class RunEventResponse(BaseModel):
     event_type: str
     payload: dict[str, object]
     created_at: datetime
+
+
+class RunStepResponse(BaseModel):
+    """Public representation of an ordered tool call or state-transition step."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    run_id: uuid.UUID
+    step_number: int
+    state: str
+    tool_name: str | None
+    args_hash: str | None
+    input_payload: dict[str, object] | None
+    output_payload: dict[str, object] | None
+    input_tokens: int
+    output_tokens: int
+    cost_usd: Decimal
+    duration_ms: int | None
+    status: str
+    created_at: datetime
+
+
+class PatchResponse(BaseModel):
+    """Public representation of a staged/verified patch and verification logs."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    run_id: uuid.UUID
+    commit_sha: str
+    unified_diff: str
+    diff_sha256: str
+    files_changed: list[str]
+    static_valid: bool
+    static_errors: list[str]
+    fail_to_pass_passed: bool | None
+    pass_to_pass_passed: bool | None
+    verification_logs: dict[str, object] | None
+    created_at: datetime

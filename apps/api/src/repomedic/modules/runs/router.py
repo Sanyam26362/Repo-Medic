@@ -16,9 +16,16 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from repomedic.core.db import get_db_session
 from repomedic.modules.github.models import PullRequest
 from repomedic.modules.github.schemas import PullRequestResponse
-from repomedic.modules.runs.models import Run, RunEvent, RunState
+from repomedic.modules.issues.models import Issue
+from repomedic.modules.issues.schemas import IssueResponse
+from repomedic.modules.runs.models import Patch, Run, RunEvent, RunState, RunStep
 from repomedic.modules.runs.pubsub import parse_last_event_id, stream_run_events
-from repomedic.modules.runs.schemas import RunEventResponse, RunResponse
+from repomedic.modules.runs.schemas import (
+    PatchResponse,
+    RunEventResponse,
+    RunResponse,
+    RunStepResponse,
+)
 
 router = APIRouter(prefix="/api/runs", tags=["runs"])
 
@@ -183,3 +190,88 @@ async def get_run_pull_request(
             detail=f"Pull request for run {run_id} not found",
         )
     return PullRequestResponse.model_validate(pr_row)
+
+
+@router.get(
+    "/{run_id}/issue",
+    response_model=IssueResponse,
+    responses={status.HTTP_404_NOT_FOUND: {"description": "Run or linked issue not found"}},
+)
+async def get_run_issue(
+    run_id: uuid.UUID,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> IssueResponse:
+    """Return the normalized GitHub issue linked to a run."""
+    run = await session.get(Run, run_id)
+    if run is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Run {run_id} not found",
+        )
+    issue = await session.get(Issue, run.issue_id)
+    if issue is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Issue for run {run_id} not found",
+        )
+    return IssueResponse.model_validate(issue)
+
+
+@router.get(
+    "/{run_id}/steps",
+    response_model=list[RunStepResponse],
+    responses={status.HTTP_404_NOT_FOUND: {"description": "Run not found"}},
+)
+async def list_run_steps(
+    run_id: uuid.UUID,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[RunStepResponse]:
+    """Return ordered run steps (`step_number ASC`) for a run."""
+    exists = await session.scalar(select(Run.id).where(Run.id == run_id))
+    if exists is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Run {run_id} not found",
+        )
+
+    stmt = (
+        select(RunStep)
+        .where(RunStep.run_id == run_id)
+        .order_by(RunStep.step_number.asc())
+        .limit(limit)
+        .offset(offset)
+    )
+    rows = (await session.scalars(stmt)).all()
+    return [RunStepResponse.model_validate(row) for row in rows]
+
+
+@router.get(
+    "/{run_id}/patches",
+    response_model=list[PatchResponse],
+    responses={status.HTTP_404_NOT_FOUND: {"description": "Run not found"}},
+)
+async def list_run_patches(
+    run_id: uuid.UUID,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[PatchResponse]:
+    """Return patches and verification logs for a run, ordered newest first."""
+    exists = await session.scalar(select(Run.id).where(Run.id == run_id))
+    if exists is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Run {run_id} not found",
+        )
+
+    stmt = (
+        select(Patch)
+        .where(Patch.run_id == run_id)
+        .order_by(Patch.created_at.desc(), Patch.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    rows = (await session.scalars(stmt)).all()
+    return [PatchResponse.model_validate(row) for row in rows]

@@ -38,3 +38,18 @@ class RepositoryResponse(BaseModel):
     is_active: bool
     created_at: datetime
     updated_at: datetime
+
+
+class RepoSnapshotResponse(BaseModel):
+    """Public representation of a commit-pinned repository snapshot."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    repository_id: uuid.UUID
+    commit_sha: str
+    status: str
+    index_version: int
+    indexed_at: datetime | None
+    created_at: datetime
+    updated_at: datetime

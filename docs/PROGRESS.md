@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 6 In Progress — Slice 6.1 Complete — Ready for Phase 6 Slice 6.2**
+**Phase 6 In Progress — Slice 6.2 Complete — Ready for Phase 6 Slice 6.3**
 
 - Last updated: `2026-12-26`
-- Branch: `phase-6/sse-and-observability-api` (uncommitted Phase 6 Slice 6.1)
+- Branch: `phase-6/observability-read-apis-and-types` (uncommitted Phase 6 Slice 6.2)
 
 ---
 
@@ -219,6 +219,15 @@
 - [x] Added native SSE endpoint `GET /api/runs/{run_id}/events/stream` (`response_class=EventSourceResponse`, `Last-Event-ID` header / `after_seq` / `close_on_terminal`, pre-stream dependency returning `400` on invalid `Last-Event-ID` and `404` on unknown `run_id`, `Cache-Control: no-cache` and `X-Accel-Buffering: no` emitted by FastAPI) in `apps/api/src/repomedic/modules/runs/router.py` while keeping `GET /api/runs/{run_id}/events` (JSON) unchanged; exported new helpers from `apps/api/src/repomedic/modules/runs/__init__.py`
 - [x] Added offline unit tests (`apps/api/tests/test_run_events_sse_unit.py`, 20 tests) and live Postgres 16 + Redis 7 integration tests (`apps/api/tests/test_run_events_sse_integration.py`, 2 tests using deterministic `pubsub_numsub` readiness synchronization, pre-started publisher task over `httpx.ASGITransport`, reconnect replay, live duplicate suppression, and rollback isolation)
 
+### Part 24 — Phase 6.2 Read-Only Observability Endpoints & OpenAPI TypeScript Client Generation
+- [x] Added `RepoSnapshotResponse` and `GET /api/repos/{repo_id}/snapshots` (`status` filter, `limit`/`offset`, `created_at DESC, id DESC`, `404` on unknown repo) in `apps/api/src/repomedic/modules/repos/{schemas,router}.py`
+- [x] Added `IssueResponse` (`apps/api/src/repomedic/modules/issues/schemas.py`, exported from `modules/issues/__init__.py`) and `GET /api/runs/{run_id}/issue` (`404` on unknown run or missing issue) in `apps/api/src/repomedic/modules/runs/router.py`
+- [x] Added `RunStepResponse`, `PatchResponse`, `GET /api/runs/{run_id}/steps` (`step_number ASC`, `limit`/`offset`, `404`), and `GET /api/runs/{run_id}/patches` (`created_at DESC, id DESC`, `limit`/`offset`, `404`) in `apps/api/src/repomedic/modules/runs/{schemas,router}.py`
+- [x] Added `EvalRunResponse`, `GET /api/evals` (`dataset_name` and `retrieval_mode` filters, `limit`/`offset`, `created_at DESC, id DESC`), and `GET /api/evals/{eval_run_id}` (`404`) in `apps/api/src/repomedic/modules/evals/{schemas,router,__init__}.py`, registered in `apps/api/src/repomedic/main.py`
+- [x] Generated `apps/web/src/lib/api-types.generated.ts` via `openapi-typescript 7.13.0` from `create_app().openapi()` (LF preserved, temporary schema file deleted, `"gen:api"` script untouched)
+- [x] Refactored `apps/web/src/lib/api.ts` to re-export generated types from `./api-types.generated`, keep `fetchHealth`/`fetchReadiness` compatible with `system-health-card.tsx`, and add `ApiError`, `listRepositories`, `createRepository`, `getRepository`, `listRepoSnapshots`, `listRuns`, `getRun`, `getRunIssue`, `listRunSteps`, `listRunPatches`, `listRunEvents`, `getRunPullRequest` (returns `null` on `404`), `listEvalRuns`, `getEvalRun`, and `buildRunEventsStreamUrl` (zero `any`, zero forbidden imports)
+- [x] Added offline unit tests (`apps/api/tests/test_observability_api_unit.py`, 20 tests) and live Postgres 16 integration tests (`apps/api/tests/test_observability_api_integration.py`, 1 comprehensive test covering ordering, filtering, pagination, `verification_logs` round-trip, empty lists, `404`s, and clean teardown)
+
 ---
 
 ## Files Created / Modified
@@ -289,6 +298,9 @@
   - Phase 6.1:
     - Modified: `src/repomedic/modules/runs/service.py`, `src/repomedic/modules/runs/router.py`, `src/repomedic/modules/runs/__init__.py`, `src/repomedic/modules/runs/worker_consumer.py`, `src/repomedic/modules/github/service.py`, `src/repomedic/modules/github/router.py`, `src/repomedic/modules/github/pr_service.py`, `src/repomedic/modules/indexing/worker_handler.py`, `src/repomedic/modules/agent/orchestrator.py`, `src/repomedic/modules/agent/worker_handler.py`
     - Created: `docs/adr/0003-sse-streaming-and-observability-api.md`, `src/repomedic/modules/runs/pubsub.py`, `tests/test_run_events_sse_unit.py`, `tests/test_run_events_sse_integration.py`
+  - Phase 6.2:
+    - Modified: `src/repomedic/modules/repos/schemas.py`, `src/repomedic/modules/repos/router.py`, `src/repomedic/modules/issues/__init__.py`, `src/repomedic/modules/runs/schemas.py`, `src/repomedic/modules/runs/router.py`, `src/repomedic/modules/evals/__init__.py`, `src/repomedic/main.py`, `apps/web/src/lib/api.ts`
+    - Created: `src/repomedic/modules/issues/schemas.py`, `src/repomedic/modules/evals/schemas.py`, `src/repomedic/modules/evals/router.py`, `tests/test_observability_api_unit.py`, `tests/test_observability_api_integration.py`, `apps/web/src/lib/api-types.generated.ts`
 - **Workers (`apps/workers/`):** `Dockerfile`, `indexer_worker.py`, `agent_worker.py`
 - **Frontend (`apps/web/`):** Next.js 16 scaffold (`package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`)
 - **Infra (`infra/`):** `postgres/init.sql`, `sandbox/Dockerfile.python-base`
@@ -296,6 +308,22 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 6.2 Read-Only Observability Endpoints & OpenAPI TypeScript Client (`apps/api` & `apps/web`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `docker compose config --quiet` | `0` | Valid |
+| `docker compose --profile workers config --quiet` | `0` | Valid |
+| `.\.venv\Scripts\alembic.exe check` | `0` | `No new upgrade operations detected.` |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 106 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\pytest.exe -v tests/test_observability_api_unit.py tests/test_observability_api_integration.py` | `0` | `21 passed in 2.09s` |
+| `.\.venv\Scripts\pytest.exe -q -m "not integration"` | `0` | `476 passed, 88 deselected in 8.19s` |
+| `.\.venv\Scripts\pytest.exe -q tests/test_api_and_webhooks_integration.py tests/test_github_webhooks_phase5_integration.py` | `0` | `5 passed in 3.21s` |
+| `npm run typecheck` (`apps/web`) | `0` | `tsc --noEmit` passed |
+| `npm run lint` (`apps/web`) | `0` | `eslint` passed |
+| `npm run build` (`apps/web`) | `0` | Next.js `16.5.3` built 7/7 static pages |
 
 ### Phase 6.1 ADR-0003, Post-Commit Redis Pub/Sub & Native FastAPI SSE (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |
@@ -633,7 +661,7 @@
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 6 — Real-Time Observability & Next.js Dashboard (Slice 6.2)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), and [`adr/0003-sse-streaming-and-observability-api.md`](adr/0003-sse-streaming-and-observability-api.md)):
+Begin **Phase 6 — Real-Time Observability & Next.js Dashboard (Slice 6.3)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), and [`adr/0003-sse-streaming-and-observability-api.md`](adr/0003-sse-streaming-and-observability-api.md)):
 
-1. Add the missing read-only observability endpoints (`/snapshots`, `/steps`, `/patches`, `/issue`, `/evals`) needed by the dashboard views.
-2. Regenerate TypeScript OpenAPI types (`npm run gen:api`) and build the 4 thin Next.js 16 dashboard views (`/repos`, `/runs`, `/runs/[id]` live trace + diff/verification inspector, `/evals`) in Slices 6.2–6.4.
+1. Build the **Overview**, **Repositories (`/repos`)**, and **Runs (`/runs`)** thin Next.js 16 dashboard views using TanStack Query and the generated OpenAPI client in `apps/web/src/lib/api.ts`.
+2. Follow with Slice 6.4 for the **Live Run Trace & Diff/Verification Inspector (`/runs/[id]`)** and **Benchmark Dashboard (`/evals`)**.
