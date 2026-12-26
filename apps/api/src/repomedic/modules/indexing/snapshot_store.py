@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import os
 import re
@@ -10,8 +11,10 @@ import shutil
 import stat
 import tempfile
 import uuid
+from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
+from urllib.parse import urlsplit
 
 SNAPSHOT_COMPLETE_MARKER: str = ".snapshot_complete"
 _COMMIT_SHA_RE: re.Pattern[str] = re.compile(r"[0-9a-fA-F]{40}")
@@ -125,7 +128,44 @@ _ALLOWED_GIT_ENV_KEYS: tuple[str, ...] = (
 )
 
 
-def _build_git_env() -> dict[str, str]:
+def _redact_git_secrets(text: str, secrets: Sequence[str]) -> str:
+    if not secrets:
+        return text
+    from repomedic.modules.github.auth import redact_secret
+
+    return redact_secret(text, *secrets)
+
+
+def _build_https_auth_env(
+    source_url_or_path: str,
+    auth_token: str | None,
+) -> tuple[dict[str, str], tuple[str, ...]]:
+    """Build host-scoped git `extraheader` env config strictly for `https://` URLs."""
+    if not auth_token or not auth_token.strip():
+        return {}, ()
+    parsed = urlsplit(source_url_or_path.strip())
+    if parsed.scheme.lower() != "https" or not parsed.netloc:
+        return {}, ()
+    token = auth_token.strip()
+    origin = f"{parsed.scheme.lower()}://{parsed.netloc}"
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in token) or any(
+        ord(ch) < 32 or ord(ch) == 127 for ch in origin
+    ):
+        raise SnapshotCheckoutError("Unsafe control characters in git HTTPS auth configuration")
+    basic_b64 = base64.b64encode(f"x-access-token:{token}".encode()).decode("ascii")
+    env_override = {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": f"http.{origin}/.extraheader",
+        "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {basic_b64}",
+    }
+    return env_override, (token, basic_b64)
+
+
+def _build_git_env(
+    *,
+    source_url_or_path: str | None = None,
+    auth_token: str | None = None,
+) -> dict[str, str]:
     """Build a minimal allowlisted non-interactive environment for git subprocess calls."""
     env: dict[str, str] = {}
     for key in _ALLOWED_GIT_ENV_KEYS:
@@ -136,6 +176,9 @@ def _build_git_env() -> dict[str, str]:
     env["GIT_ASKPASS"] = ""
     env["GIT_CONFIG_NOSYSTEM"] = "1"
     env["GIT_CONFIG_GLOBAL"] = os.devnull
+    if source_url_or_path is not None and auth_token is not None:
+        auth_env, _ = _build_https_auth_env(source_url_or_path, auth_token)
+        env.update(auth_env)
     return env
 
 
@@ -145,6 +188,8 @@ async def _run_git(
     hooks_dir: Path,
     timeout_seconds: float,
     allow_file_protocol: bool = False,
+    auth_env: Mapping[str, str] | None = None,
+    redact_secrets: Sequence[str] = (),
 ) -> str:
     """Execute git via create_subprocess_exec with hardened config and enforced timeout."""
     cmd: list[str] = [
@@ -164,34 +209,39 @@ async def _run_git(
         cmd.extend(["-c", "protocol.file.allow=always"])
     cmd.extend(args)
 
+    git_env = _build_git_env()
+    if auth_env:
+        git_env.update(auth_env)
+
     try:
         proc = await asyncio.create_subprocess_exec(
             *cmd,
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
-            env=_build_git_env(),
+            env=git_env,
         )
     except OSError as exc:
-        raise SnapshotCheckoutError(f"Failed to launch git: {exc}") from exc
+        raise SnapshotCheckoutError(
+            _redact_git_secrets(f"Failed to launch git: {exc}", redact_secrets)
+        ) from None
 
     try:
         async with asyncio.timeout(timeout_seconds):
             stdout_bytes, stderr_bytes = await proc.communicate()
-    except TimeoutError as exc:
+    except TimeoutError:
         with contextlib.suppress(ProcessLookupError):
             proc.kill()
         await proc.wait()
         raise SnapshotCheckoutError(
             f"Git command timed out after {timeout_seconds}s: {' '.join(args[:3])}"
-        ) from exc
+        ) from None
 
     stdout = stdout_bytes.decode("utf-8", errors="replace").strip()
     stderr = stderr_bytes.decode("utf-8", errors="replace").strip()
     if proc.returncode != 0:
-        raise SnapshotCheckoutError(
-            f"Git command failed (exit {proc.returncode}): {stderr or stdout}"
-        )
+        detail = _redact_git_secrets(stderr or stdout, redact_secrets)
+        raise SnapshotCheckoutError(f"Git command failed (exit {proc.returncode}): {detail}")
     return stdout
 
 
@@ -206,6 +256,7 @@ async def materialize_snapshot(
     commit_sha: str,
     cache_root: Path,
     timeout_seconds: float = 120.0,
+    auth_token: str | None = None,
 ) -> Path:
     """Materialize an immutable, read-only, commit-pinned snapshot without .git metadata.
 
@@ -224,6 +275,7 @@ async def materialize_snapshot(
     repo_cache_dir.mkdir(parents=True, exist_ok=True)
     staging_dir = repo_cache_dir / f".staging-{uuid.uuid4().hex[:8]}"
     allow_file = _is_local_source(source_url_or_path)
+    auth_env, redact_secrets = _build_https_auth_env(source_url_or_path, auth_token)
 
     staging_dir.mkdir(parents=True, exist_ok=False)
     swapped = False
@@ -258,6 +310,8 @@ async def materialize_snapshot(
                     hooks_dir=hooks_dir,
                     timeout_seconds=timeout_seconds,
                     allow_file_protocol=allow_file,
+                    auth_env=auth_env,
+                    redact_secrets=redact_secrets,
                 )
             except SnapshotCheckoutError:
                 await _run_git(
@@ -273,6 +327,8 @@ async def materialize_snapshot(
                     hooks_dir=hooks_dir,
                     timeout_seconds=timeout_seconds,
                     allow_file_protocol=allow_file,
+                    auth_env=auth_env,
+                    redact_secrets=redact_secrets,
                 )
 
             await _run_git(

@@ -13,7 +13,7 @@ from pathlib import Path
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from repomedic.core.config import get_settings
+from repomedic.core.config import AppSettings, get_settings
 from repomedic.core.db import check_postgres_health, create_db_engine, create_session_factory
 from repomedic.core.logging import configure_logging, get_logger
 from repomedic.core.redis import check_redis_health, create_redis_client
@@ -33,6 +33,7 @@ from repomedic.modules.agent import (
     build_llm_provider,
     handle_agent_message,
 )
+from repomedic.modules.github import GitHubClient, HttpxGitHubClient, build_github_client
 from repomedic.modules.indexing import (
     EmbeddingProvider,
     GeminiEmbeddingProvider,
@@ -65,6 +66,23 @@ def _build_embedding_provider() -> EmbeddingProvider:
     return HashEmbeddingProvider()
 
 
+def _build_optional_github_client(app_settings: AppSettings) -> HttpxGitHubClient | None:
+    has_app_id = app_settings.github_app_id is not None
+    has_key = bool(
+        (
+            app_settings.github_app_private_key_pem
+            and app_settings.github_app_private_key_pem.strip()
+        )
+        or (
+            app_settings.github_app_private_key_path
+            and app_settings.github_app_private_key_path.strip()
+        )
+    )
+    if not has_app_id or not has_key:
+        return None
+    return build_github_client(app_settings)
+
+
 async def process_message(
     session_factory: async_sessionmaker[AsyncSession],
     redis_client: Redis,
@@ -79,6 +97,8 @@ async def process_message(
     embedding_provider: EmbeddingProvider | None = None,
     guardrail_config: GuardrailConfig | None = None,
     confidence_config: ConfidenceGateConfig | None = None,
+    github_client: GitHubClient | None = None,
+    pr_dry_run: bool = False,
 ) -> bool:
     """Process one agent run stream message and XACK only after DB commit."""
     settings = get_settings()
@@ -91,6 +111,12 @@ async def process_message(
         resolved_sandbox: SandboxAdapter = owned_sandbox
     else:
         resolved_sandbox = sandbox_adapter
+    owned_github: HttpxGitHubClient | None = None
+    if github_client is None:
+        owned_github = _build_optional_github_client(app_settings)
+        resolved_github: GitHubClient | None = owned_github
+    else:
+        resolved_github = github_client
     resolved_cache_root = (
         cache_root if cache_root is not None else Path(app_settings.snapshot_cache_dir)
     )
@@ -126,8 +152,12 @@ async def process_message(
             embedding_provider=resolved_embedder,
             guardrail_config=resolved_guardrails,
             confidence_config=resolved_confidence,
+            github_client=resolved_github,
+            pr_dry_run=pr_dry_run,
         )
     finally:
+        if owned_github is not None:
+            await owned_github.aclose()
         if owned_sandbox is not None:
             owned_sandbox.close()
 
@@ -145,6 +175,8 @@ async def consume_agent_once(
     embedding_provider: EmbeddingProvider,
     guardrail_config: GuardrailConfig,
     confidence_config: ConfidenceGateConfig,
+    github_client: GitHubClient | None = None,
+    pr_dry_run: bool = False,
     count: int = 10,
     block_ms: int = 500,
     reclaim_stale: bool = True,
@@ -190,6 +222,8 @@ async def consume_agent_once(
             embedding_provider=embedding_provider,
             guardrail_config=guardrail_config,
             confidence_config=confidence_config,
+            github_client=github_client,
+            pr_dry_run=pr_dry_run,
         ):
             processed += 1
     return processed
@@ -216,7 +250,9 @@ async def run(
     )
 
     owned_sandbox: DockerSandboxAdapter | None = None
+    owned_github: HttpxGitHubClient | None = None
     try:
+        owned_github = _build_optional_github_client(settings.app)
         timeout = settings.app.readiness_timeout_seconds
         pg_health, redis_health, sandbox_health = await asyncio.gather(
             check_postgres_health(engine, timeout_seconds=timeout),
@@ -236,6 +272,7 @@ async def run(
             sandbox=sandbox_health.model_dump(),
             embedding_provider=type(embedding_provider).__name__,
             llm_configured=llm_configured,
+            github_app_configured=owned_github is not None,
             sandbox_adapter="DockerSandboxAdapter",
             ready=all_ok,
         )
@@ -275,6 +312,7 @@ async def run(
                 embedding_provider=embedding_provider,
                 guardrail_config=guardrail_config,
                 confidence_config=confidence_config,
+                github_client=owned_github,
             )
             logger.info(
                 "worker_once_completed",
@@ -299,6 +337,7 @@ async def run(
             consumer=resolved_consumer,
             llm_provider=llm_provider.provider_name,
             llm_model=llm_provider.model_name,
+            github_app_configured=owned_github is not None,
         )
         await ensure_consumer_group(redis_client, AGENT_SPEC.stream, AGENT_SPEC.group)
         while not stop_event.is_set():
@@ -314,9 +353,12 @@ async def run(
                 embedding_provider=embedding_provider,
                 guardrail_config=guardrail_config,
                 confidence_config=confidence_config,
+                github_client=owned_github,
             )
         return 0
     finally:
+        if owned_github is not None:
+            await owned_github.aclose()
         if owned_sandbox is not None:
             owned_sandbox.close()
         await redis_client.aclose()

@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 5 Slice 5.2 Complete — Ready for Phase 5 Slice 5.3**
+**Phase 5 Slice 5.3 Complete — Ready for Phase 5 Slice 5.4**
 
 - Last updated: `2026-12-26`
-- Branch: `phase-5/evidence-pr-service` (uncommitted Phase 5 Slice 5.2)
+- Branch: `phase-5/worker-pr-wiring-and-auth-fetch` (uncommitted Phase 5 Slice 5.3)
 
 ---
 
@@ -194,6 +194,13 @@
 - [x] Added offline unit tests (`apps/api/tests/test_github_pr_service_unit.py`, 11 tests) and live PostgreSQL 16 integration tests (`apps/api/tests/test_github_pr_service_integration.py`, 11 tests verifying happy path, `PR_CREATED` idempotent 0-call return, crash-recovery PR adoption, `dry_run=True`, all 7 negative preconditions, and concurrent `VERIFYING -> FAILED` abort before TX 2 with zero orphaned `PullRequest` rows)
 - [x] Applied Slice 5.2 review fixes: unwrapped nested `confidence_payload["assessment"]` with `rationale` (fallback `summary`) and bool score guard in `pr_body.py`; enforced pre-insert `state_now` check (`PR_CREATED` reuse vs non-`VERIFYING` `PRPreconditionError`) inside TX 2 `_persist_pr_and_transition` in `pr_service.py`; upgraded tests to real `ConfidenceGateDecision.to_run_confidence_payload()`
 
+### Part 21 — Phase 5.3 Authenticated Snapshot Fetch, Agent Worker PR Wiring & Full `QUEUED -> PR_CREATED` E2E
+- [x] Added HTTPS-only scoped git `extraheader` env authentication (`auth_token: str | None = None`) in `apps/api/src/repomedic/modules/indexing/snapshot_store.py` (`_build_https_auth_env`, `_build_git_env`, `_run_git`, `materialize_snapshot`) — injected strictly via `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_0`/`GIT_CONFIG_VALUE_0` on `fetch` commands only, never for local/file/http URLs, never in argv/URLs/`.git/config`, with both raw token and base64 credential redacted from `SnapshotCheckoutError` (`from None`)
+- [x] Threaded optional `auth_token` through `index_snapshot` (`apps/api/src/repomedic/modules/indexing/indexer.py`) and optional `github_client` through `handle_indexing_message` (`apps/api/src/repomedic/modules/indexing/worker_handler.py`, minting installation tokens strictly outside DB transactions and only for `https://github.com/` URLs with `installation_id`)
+- [x] Wired optional `_build_optional_github_client(app_settings)` into `apps/workers/indexer_worker.py` (logging `github_app_configured` in `--check` without failing local readiness; closing owned `HttpxGitHubClient` in `finally`)
+- [x] Wired optional `github_client` and `pr_dry_run` into `handle_agent_message` (`apps/api/src/repomedic/modules/agent/worker_handler.py`) and `apps/workers/agent_worker.py`: preserves full Phase 3/4 compatibility when unconfigured; resumes `VERIFYING` runs with a verified `Patch` straight to PR creation (0 LLM/Docker calls); invokes `create_pr_for_verified_run` strictly outside DB transactions; skips gracefully to `VERIFYING` when `installation_id is None` and `not pr_dry_run`; XACKs strictly after final DB commit; fixed cross-module circular imports via `TYPE_CHECKING` and lazy `create_pr_for_verified_run` import
+- [x] Added offline unit tests (`apps/api/tests/test_worker_pr_and_auth_fetch_unit.py`, 5 tests) and live Docker/Postgres/Redis E2E tests (`apps/api/tests/test_phase5_e2e_pr_pipeline_integration.py`, 3 tests: full `QUEUED -> PR_CREATED` flow with real `DockerSandboxAdapter`, crash-recovery `VERIFYING` resume with 0 LLM/sandbox calls + 0-call redelivery, and missing `installation_id` graceful fallback)
+
 ---
 
 ## Files Created / Modified
@@ -255,6 +262,9 @@
   - Phase 5.2:
     - Modified: `src/repomedic/modules/github/errors.py`, `src/repomedic/modules/github/client.py`, `src/repomedic/modules/github/__init__.py`
     - Created: `src/repomedic/modules/github/pr_body.py`, `src/repomedic/modules/github/pr_service.py`, `tests/test_github_pr_service_unit.py`, `tests/test_github_pr_service_integration.py`
+  - Phase 5.3:
+    - Modified: `src/repomedic/modules/indexing/snapshot_store.py`, `src/repomedic/modules/indexing/indexer.py`, `src/repomedic/modules/indexing/worker_handler.py`, `apps/workers/indexer_worker.py`, `src/repomedic/modules/agent/worker_handler.py`, `apps/workers/agent_worker.py`
+    - Created: `tests/test_worker_pr_and_auth_fetch_unit.py`, `tests/test_phase5_e2e_pr_pipeline_integration.py`
 - **Workers (`apps/workers/`):** `Dockerfile`, `indexer_worker.py`, `agent_worker.py`
 - **Frontend (`apps/web/`):** Next.js 16 scaffold (`package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`)
 - **Infra (`infra/`):** `postgres/init.sql`, `sandbox/Dockerfile.python-base`
@@ -262,6 +272,24 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 5.3 Worker PR Pipeline Wiring & Auth Snapshot Fetch (`apps/api`, Docker Engine `29.8.0`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `docker compose config --quiet` | `0` | Valid |
+| `docker compose --profile workers config --quiet` | `0` | Valid |
+| `.\.venv\Scripts\alembic.exe check` | `0` | `No new upgrade operations detected.` |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 97 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\python.exe ..\workers\indexer_worker.py --check` | `0` | `ready: true`, `github_app_configured: false` |
+| `.\.venv\Scripts\python.exe ..\workers\agent_worker.py --check` | `0` | `ready: true`, `github_app_configured: false`, `sandbox_adapter: DockerSandboxAdapter` |
+| `.\.venv\Scripts\pytest.exe -v tests/test_phase5_e2e_pr_pipeline_integration.py tests/test_phase4_worker_e2e_integration.py` | `0` | `5 passed` (all 3 Phase 5 E2E + both Phase 4 E2E passed against live Postgres/Redis/Docker) |
+| `.\.venv\Scripts\pytest.exe -v tests/test_worker_pr_and_auth_fetch_unit.py` | `0` | `5 passed in 2.32s` (post `created_at` fixture fix) |
+| `.\.venv\Scripts\pytest.exe -q -m "not integration"` | `0` | `434 passed, 83 deselected in 7.41s` |
+| `docker ps -a --filter label=repomedic.sandbox=true --format "{{.ID}} {{.Status}}"` | `0` | Empty (zero leaked sandbox containers) |
+
+- Live cleanup check verified `0` stray DB rows across all 13 public tables (`DB_TABLES= 13 DB_NONZERO= {}`), `0` stray Redis keys (`REDIS_KEYS= 0 []`), and zero CRLF files (`CRLF_FILES=`) across all 8 created/modified Slice 5.3 files.
 
 ### Phase 5.2 Evidence-Backed PR Service (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |
@@ -552,7 +580,7 @@
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 5 — GitHub Integration & Evidence-Backed PR Pipeline (Slice 5.3)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
+Begin **Phase 5 — GitHub Integration & Evidence-Backed PR Pipeline (Slice 5.4)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`ARCHITECTURE.md`](ARCHITECTURE.md)):
 
-1. Wire `create_pr_for_verified_run` into `agent_worker` / `modules/agent/worker_handler.py` (invoking PR creation only when a run finishes verification in `VERIFYING` with a passing `Patch` and configured GitHub App credentials) and add end-to-end worker tests.
-2. Follow with Slice 5.4: PR status webhook tracking (`pull_request`, `check_run`), updated webhook handling in `modules/github/service.py`, and Phase 5 exit gate verification.
+1. Add webhook base-SHA resolution via `GitHubClient.get_branch_head_sha` when webhooks omit `commit_sha`, plus PR status webhook tracking (`pull_request` opened/closed/merged, `check_run` completed) updating `pull_requests` and recording `run_events`.
+2. Complete Phase 5 exit gate verification (invalid HMAC `401`, duplicate delivery ID idempotency, end-to-end PR evidence & status tracking).

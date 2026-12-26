@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from redis.asyncio import Redis
 from sqlalchemy import select
@@ -25,10 +26,14 @@ from repomedic.modules.agent.orchestrator import AgentOrchestrator
 from repomedic.modules.agent.registry import ToolRegistry
 from repomedic.modules.agent.sandbox_adapter import SandboxAdapter
 from repomedic.modules.indexing.embeddings import EmbeddingProvider
+from repomedic.modules.repos.models import Repository
 from repomedic.modules.runs.models import Patch, Run, RunState
 from repomedic.modules.runs.service import transition_run_state
 from repomedic.modules.runs.state_machine import RunNotFoundError, can_transition, is_terminal
 from repomedic.modules.runs.worker_consumer import WorkerStreamSpec
+
+if TYPE_CHECKING:
+    from repomedic.modules.github.client import GitHubClient
 
 logger = get_logger(__name__)
 
@@ -57,6 +62,8 @@ async def handle_agent_message(
     guardrail_config: GuardrailConfig | None = None,
     confidence_config: ConfidenceGateConfig | None = None,
     clock: Callable[[], float] | None = None,
+    github_client: GitHubClient | None = None,
+    pr_dry_run: bool = False,
 ) -> bool:
     """Handle one `repomedic.runs` message with idempotency, post-commit XACK, and DLQ."""
     run_uuid: uuid.UUID | None = None
@@ -72,8 +79,11 @@ async def handle_agent_message(
         run_uuid = run_id
         run_id_log = str(run_id)
 
+        pr_enabled = (github_client is not None) or pr_dry_run
+
         # Short TX: check idempotency before running orchestrator.
         skip_already_done = False
+        verified_resume = False
         async with session_factory() as session:
             run_row = await session.get(Run, run_id)
             if run_row is None:
@@ -92,7 +102,10 @@ async def handle_agent_message(
                     .limit(1)
                 )
                 if verified_patch is not None:
-                    skip_already_done = True
+                    if pr_enabled:
+                        verified_resume = True
+                    else:
+                        skip_already_done = True
 
         if skip_already_done:
             await ack_message(
@@ -110,33 +123,82 @@ async def handle_agent_message(
             )
             return True
 
-        orchestrator = (
-            AgentOrchestrator(
-                session_factory=session_factory,
-                llm_provider=llm_provider,
-                tool_registry=tool_registry,
-                sandbox_adapter=sandbox_adapter,
-                cache_root=cache_root,
-                embedding_provider=embedding_provider,
-                guardrail_config=guardrail_config,
-                confidence_config=confidence_config,
-                clock=clock,
-            )
-            if clock is not None
-            else AgentOrchestrator(
-                session_factory=session_factory,
-                llm_provider=llm_provider,
-                tool_registry=tool_registry,
-                sandbox_adapter=sandbox_adapter,
-                cache_root=cache_root,
-                embedding_provider=embedding_provider,
-                guardrail_config=guardrail_config,
-                confidence_config=confidence_config,
-            )
-        )
-        result = await orchestrator.run(run_id)
+        ready_for_pr = verified_resume
+        final_state = RunState.VERIFYING
+        steps_used = 0
+        tokens_used = 0
+        cost_usd_str = "0.0000"
+        termination_reason: str | None = "verified_resume" if verified_resume else None
 
-        # XACK strictly after orchestrator commits final state.
+        if not verified_resume:
+            orchestrator = (
+                AgentOrchestrator(
+                    session_factory=session_factory,
+                    llm_provider=llm_provider,
+                    tool_registry=tool_registry,
+                    sandbox_adapter=sandbox_adapter,
+                    cache_root=cache_root,
+                    embedding_provider=embedding_provider,
+                    guardrail_config=guardrail_config,
+                    confidence_config=confidence_config,
+                    clock=clock,
+                )
+                if clock is not None
+                else AgentOrchestrator(
+                    session_factory=session_factory,
+                    llm_provider=llm_provider,
+                    tool_registry=tool_registry,
+                    sandbox_adapter=sandbox_adapter,
+                    cache_root=cache_root,
+                    embedding_provider=embedding_provider,
+                    guardrail_config=guardrail_config,
+                    confidence_config=confidence_config,
+                )
+            )
+            result = await orchestrator.run(run_id)
+            ready_for_pr = result.ready_for_pr
+            final_state = result.final_state
+            steps_used = result.steps_used
+            tokens_used = result.tokens_used
+            cost_usd_str = str(result.cost_usd)
+            termination_reason = result.termination_reason
+
+        pr_number: int | None = None
+        pr_url: str | None = None
+        if pr_enabled and ready_for_pr:
+            async with session_factory() as session:
+                run_meta = await session.get(Run, run_id)
+                if run_meta is None:
+                    raise RunNotFoundError(run_id=run_id)
+                repo_meta = await session.get(Repository, run_meta.repository_id)
+                repository_id = run_meta.repository_id
+                commit_sha = run_meta.commit_sha
+                installation_id = repo_meta.installation_id if repo_meta is not None else None
+
+            if pr_dry_run or installation_id is not None:
+                from repomedic.modules.github.pr_service import create_pr_for_verified_run
+
+                pr_result = await create_pr_for_verified_run(
+                    session_factory=session_factory,
+                    github_client=github_client,
+                    run_id=run_id,
+                    snapshot_root=cache_root / str(repository_id) / commit_sha,
+                    dry_run=pr_dry_run,
+                )
+                pr_number = pr_result.pr_number
+                pr_url = pr_result.pr_url
+                if not pr_dry_run and pr_result.pr_number is not None:
+                    final_state = RunState.PR_CREATED
+            else:
+                logger.info(
+                    "worker.pr_skipped_no_installation_id",
+                    worker=spec.worker_name,
+                    consumer=consumer,
+                    run_id=run_id_log,
+                    repository_id=str(repository_id),
+                )
+
+        # XACK strictly after final DB state (PR_CREATED, VERIFYING, or terminal) commits.
         await ack_message(
             redis_client,
             stream=raw_message.stream,
@@ -148,12 +210,14 @@ async def handle_agent_message(
             worker=spec.worker_name,
             consumer=consumer,
             run_id=run_id_log,
-            final_state=result.final_state.value,
-            ready_for_pr=result.ready_for_pr,
-            steps_used=result.steps_used,
-            tokens_used=result.tokens_used,
-            cost_usd=str(result.cost_usd),
-            termination_reason=result.termination_reason,
+            final_state=final_state.value,
+            ready_for_pr=ready_for_pr,
+            pr_number=pr_number,
+            pr_url=pr_url,
+            steps_used=steps_used,
+            tokens_used=tokens_used,
+            cost_usd=cost_usd_str,
+            termination_reason=termination_reason,
             stream_message_id=raw_message.message_id,
             outbox_id=outbox_id_log,
             topic=topic_log,

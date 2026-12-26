@@ -76,6 +76,7 @@ async def index_snapshot(
     embedding_provider: EmbeddingProvider,
     force_reindex: bool = False,
     timeout_seconds: float = 120.0,
+    auth_token: str | None = None,
 ) -> IndexSnapshotResult:
     """Materialize, AST-parse, embed, and persist a commit-pinned repository snapshot.
 
@@ -163,6 +164,7 @@ async def index_snapshot(
             commit_sha=normalized_sha,
             cache_root=cache_root,
             timeout_seconds=timeout_seconds,
+            auth_token=auth_token,
         )
         extraction = await asyncio.to_thread(extract_snapshot_ast, snapshot_dir)
 

@@ -13,7 +13,7 @@ from pathlib import Path
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from repomedic.core.config import get_settings
+from repomedic.core.config import AppSettings, get_settings
 from repomedic.core.db import check_postgres_health, create_db_engine, create_session_factory
 from repomedic.core.logging import configure_logging, get_logger
 from repomedic.core.redis import check_redis_health, create_redis_client
@@ -24,6 +24,7 @@ from repomedic.core.streams import (
     read_group_messages,
     reclaim_stale_messages,
 )
+from repomedic.modules.github import GitHubClient, HttpxGitHubClient, build_github_client
 from repomedic.modules.indexing import (
     EmbeddingProvider,
     GeminiEmbeddingProvider,
@@ -56,6 +57,23 @@ def _build_embedding_provider() -> EmbeddingProvider:
     return HashEmbeddingProvider()
 
 
+def _build_optional_github_client(app_settings: AppSettings) -> HttpxGitHubClient | None:
+    has_app_id = app_settings.github_app_id is not None
+    has_key = bool(
+        (
+            app_settings.github_app_private_key_pem
+            and app_settings.github_app_private_key_pem.strip()
+        )
+        or (
+            app_settings.github_app_private_key_path
+            and app_settings.github_app_private_key_path.strip()
+        )
+    )
+    if not has_app_id or not has_key:
+        return None
+    return build_github_client(app_settings)
+
+
 async def process_message(
     session_factory: async_sessionmaker[AsyncSession],
     redis_client: Redis,
@@ -65,23 +83,36 @@ async def process_message(
     spec: WorkerStreamSpec = INDEXER_SPEC,
     cache_root: Path | None = None,
     embedding_provider: EmbeddingProvider | None = None,
+    github_client: GitHubClient | None = None,
 ) -> bool:
     """Process one indexing stream message and XACK only after DB commit."""
+    app_settings = get_settings().app
     resolved_cache_root = (
-        cache_root if cache_root is not None else Path(get_settings().app.snapshot_cache_dir)
+        cache_root if cache_root is not None else Path(app_settings.snapshot_cache_dir)
     )
     resolved_provider = (
         embedding_provider if embedding_provider is not None else _build_embedding_provider()
     )
-    return await handle_indexing_message(
-        session_factory=session_factory,
-        redis_client=redis_client,
-        raw_message=raw_message,
-        spec=spec,
-        consumer=consumer or _default_consumer_name(),
-        cache_root=resolved_cache_root,
-        embedding_provider=resolved_provider,
-    )
+    owned_github: HttpxGitHubClient | None = None
+    if github_client is None:
+        owned_github = _build_optional_github_client(app_settings)
+        resolved_github: GitHubClient | None = owned_github
+    else:
+        resolved_github = github_client
+    try:
+        return await handle_indexing_message(
+            session_factory=session_factory,
+            redis_client=redis_client,
+            raw_message=raw_message,
+            spec=spec,
+            consumer=consumer or _default_consumer_name(),
+            cache_root=resolved_cache_root,
+            embedding_provider=resolved_provider,
+            github_client=resolved_github,
+        )
+    finally:
+        if owned_github is not None:
+            await owned_github.aclose()
 
 
 async def consume_indexing_once(
@@ -92,6 +123,7 @@ async def consume_indexing_once(
     consumer: str,
     cache_root: Path,
     embedding_provider: EmbeddingProvider,
+    github_client: GitHubClient | None = None,
     count: int = 10,
     block_ms: int = 500,
     reclaim_stale: bool = True,
@@ -132,6 +164,7 @@ async def consume_indexing_once(
             consumer=consumer,
             cache_root=cache_root,
             embedding_provider=embedding_provider,
+            github_client=github_client,
         ):
             processed += 1
     return processed
@@ -154,7 +187,9 @@ async def run(
     cache_root = Path(settings.app.snapshot_cache_dir)
     embedding_provider = _build_embedding_provider()
 
+    owned_github: HttpxGitHubClient | None = None
     try:
+        owned_github = _build_optional_github_client(settings.app)
         timeout = settings.app.readiness_timeout_seconds
         pg_health, redis_health = await asyncio.gather(
             check_postgres_health(engine, timeout_seconds=timeout),
@@ -168,6 +203,7 @@ async def run(
             redis=redis_health.model_dump(),
             embedding_provider=type(embedding_provider).__name__,
             embedding_model=embedding_provider.model_name,
+            github_app_configured=owned_github is not None,
             ready=all_ok,
         )
 
@@ -186,6 +222,7 @@ async def run(
                 consumer=resolved_consumer,
                 cache_root=cache_root,
                 embedding_provider=embedding_provider,
+                github_client=owned_github,
             )
             logger.info(
                 "worker_once_completed",
@@ -210,6 +247,7 @@ async def run(
             consumer=resolved_consumer,
             embedding_provider=type(embedding_provider).__name__,
             embedding_model=embedding_provider.model_name,
+            github_app_configured=owned_github is not None,
         )
         await ensure_consumer_group(redis_client, INDEXER_SPEC.stream, INDEXER_SPEC.group)
         while not stop_event.is_set():
@@ -220,9 +258,12 @@ async def run(
                 consumer=resolved_consumer,
                 cache_root=cache_root,
                 embedding_provider=embedding_provider,
+                github_client=owned_github,
             )
         return 0
     finally:
+        if owned_github is not None:
+            await owned_github.aclose()
         await redis_client.aclose()
         await engine.dispose()
 

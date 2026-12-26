@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from redis.asyncio import Redis
 from sqlalchemy import select
@@ -27,6 +28,9 @@ from repomedic.modules.runs.outbox import enqueue_outbox_event
 from repomedic.modules.runs.service import append_run_event, transition_run_state
 from repomedic.modules.runs.state_machine import RunNotFoundError, is_terminal
 from repomedic.modules.runs.worker_consumer import WorkerStreamSpec
+
+if TYPE_CHECKING:
+    from repomedic.modules.github.client import GitHubClient
 
 logger = get_logger(__name__)
 
@@ -67,6 +71,7 @@ async def handle_indexing_message(
     cache_root: Path,
     embedding_provider: EmbeddingProvider,
     timeout_seconds: float = 120.0,
+    github_client: GitHubClient | None = None,
 ) -> bool:
     """Handle one `repomedic.indexing` stream message with idempotency and post-commit XACK."""
     run_uuid: uuid.UUID | None = None
@@ -91,6 +96,7 @@ async def handle_indexing_message(
 
         # Short TX 1: inspect/lock run, transition QUEUED -> INDEXING, resolve source URL.
         skip_already_processed = False
+        installation_id: int | None = None
         async with session_factory() as session:
             run = await session.scalar(
                 select(Run)
@@ -114,13 +120,15 @@ async def handle_indexing_message(
                 commit_sha = validate_commit_sha(
                     str(raw_commit_sha) if raw_commit_sha is not None else run.commit_sha
                 )
+                repo = await session.get(Repository, repository_id)
                 if isinstance(raw_source_url, str) and raw_source_url.strip():
                     source_url_or_path = raw_source_url.strip()
                 else:
-                    repo = await session.get(Repository, repository_id)
                     if repo is None:
                         raise ValueError(f"Repository {repository_id} not found for run {run_id}")
                     source_url_or_path = f"https://github.com/{repo.owner}/{repo.name}.git"
+                if repo is not None:
+                    installation_id = repo.installation_id
 
                 if current_state is RunState.QUEUED:
                     await transition_run_state(
@@ -152,7 +160,16 @@ async def handle_indexing_message(
             )
             return True
 
-        # Outside DB TX: materialize snapshot, parse AST, compute embeddings, persist snapshot.
+        # Outside DB TX: mint installation token (HTTPS GitHub only), materialize & index snapshot.
+        auth_token: str | None = None
+        if (
+            github_client is not None
+            and installation_id is not None
+            and source_url_or_path.lower().startswith("https://github.com/")
+        ):
+            tok = await github_client.get_installation_token(installation_id)
+            auth_token = tok.token
+
         result = await index_snapshot(
             session_factory=session_factory,
             repository_id=repository_id,
@@ -161,6 +178,7 @@ async def handle_indexing_message(
             cache_root=cache_root,
             embedding_provider=embedding_provider,
             timeout_seconds=timeout_seconds,
+            auth_token=auth_token,
         )
 
         # Short TX 2: link snapshot, INDEXING -> RETRIEVING, event, outbox to repomedic.runs.
