@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 2 Complete + Pre-Phase-3 Hardening Complete — Ready for Phase 3 Slice 3.1**
+**Phase 3 Slice 3.1 Complete — Ready for Phase 3 Slice 3.2**
 
 - Last updated: `2026-12-26`
-- Branch: `phase-3/tool-contracts-and-registry` (base commit: `fc6db93 feat(indexing): add Gemini/hash embedding providers, idempotent indexer, and worker handler`; uncommitted Pre-Phase-3 hardening fixes)
+- Branch: `phase-3/tool-contracts-and-registry` (base commit: `c04bdae fix(indexing): harden retrieval tx boundary, snapshot locking, DLQ failure state, and git/webhook security`; uncommitted Phase 3 Slice 3.1)
 
 ---
 
@@ -112,6 +112,14 @@
 - [x] `apps/workers/Dockerfile`: Installed `git` and `ca-certificates` (`--no-install-recommends`, apt lists cleaned, LF preserved)
 - [x] Added offline unit tests (`test_snapshot_store.py`, `test_github_webhook_unit.py`, `test_retrieval_rrf.py`) and live Postgres/Redis integration tests (`test_indexing_pipeline_integration.py` covering concurrent `index_snapshot`, `_mark_snapshot_failed` guard on `READY`, and DLQ transitioning `INDEXING -> FAILED` with `XPENDING == 0`)
 
+### Part 12 — Phase 3.1 Controlled 8-Tool Contracts, Framing, Patch Validator, Sandbox Adapter & ToolRegistry
+- [x] `apps/api/src/repomedic/modules/agent/framing.py`: `wrap_untrusted_data` (case-insensitively neutralizes embedded `<untrusted_data` / `</untrusted_data` tags including whitespace variants and escapes the `source` attribute) and `truncate_text` (`head`/`tail` modes returning `(text, truncated)`)
+- [x] `apps/api/src/repomedic/modules/agent/schemas.py`: `ToolName(StrEnum)` with the exact 8 tools (`search_code`, `get_file`, `get_symbol`, `get_references`, `apply_patch`, `inspect_diff`, `run_tests`, `run_command`), strict frozen Pydantic v2 Input (`extra="forbid"`) and Output models, normalized 40-char hex `CommitSha` validation, `GetFileInput` window cap (`<= 250` lines), `top_k`/`max_results`/`timeout_seconds` caps, and `AllowedCommand`/`TestStage` literals
+- [x] `apps/api/src/repomedic/modules/agent/patching.py`: pure-Python static unified-diff parser, validator, and atomic in-memory `RunWorkspaceState` applier (zero `git`/`subprocess` execution; never mutates `snapshot_root`), enforcing always-on protected-path denylist (`.github/workflows/**`, `Dockerfile*`, `.env*`) + `DEFAULT_PROTECTED_PATHS` + repo-configured rules via `PurePosixPath` normalization and `_resolve_canonical_rel` (blocking `.github/./workflows/ci.yml`, `.github//workflows/ci.yml`, and intra-repo symlinks to protected paths), traversal/symlink checks via `resolve_safe_path`, stripped blank context lines inside active hunks, `MAX_PATCH_BYTES = 100_000`, `MAX_PATCH_FILES = 10`, `target_files` declaration check, binary/symlink-mode rejection, deterministic `diff_sha256`, and `inspect_workspace_diff` exact stats
+- [x] `apps/api/src/repomedic/modules/agent/sandbox_adapter.py`: `SandboxTestResult`, `SandboxCommandResult`, `SandboxAdapter` protocol, offline deterministic `MockSandboxAdapter`, and fail-closed `validate_pytest_invocation` / `validate_command_args` allowlist validators blocking dangerous pytest flags (`-c`, `--rootdir`, `-o`, `-p`, `--basetemp`, `--confcutdir`, `--pyargs`, etc.), leading-dash `-k` expressions (e.g. `-k -o`), shell metacharacters, traversal/absolute paths, and non-`.py` `py_compile` targets
+- [x] `apps/api/src/repomedic/modules/agent/registry.py` & `__init__.py`: `canonical_args_hash` (64-char lowercase SHA-256), `ToolExecutionContext`, `ToolDefinition`, `ToolExecutionResult`, and `ToolRegistry` enforcing `extra="forbid"`, `ToolPinMismatchError` (`commit_sha`/`snapshot_id`/`run_id`), `ConfidenceGateRequiredError` on `apply_patch` when `confidence_gate_passed=False`, short per-call DB sessions for read tools (never held across `SandboxAdapter`), safe `get_file` checks (missing/dir/binary/oversize > 1 MiB/escaping symlink), and `<untrusted_data>` wrapping on every untrusted output string
+- [x] Added offline unit tests (`apps/api/tests/test_agent_tools.py`, 54 tests) and live PostgreSQL 16 + `pgvector` integration test (`apps/api/tests/test_agent_tools_integration.py`, 1 test verifying 2-commit isolation, injection neutralization, pin mismatch, and clean teardown)
+
 ---
 
 ## Files Created / Modified
@@ -146,6 +154,9 @@
     - Created: `src/repomedic/modules/indexing/retrieval.py`, `tests/test_retrieval_rrf.py`, `tests/test_retrieval_integration.py`
   - Pre-Phase-3 Hardening:
     - Modified: `src/repomedic/modules/indexing/retrieval.py`, `src/repomedic/modules/indexing/indexer.py`, `src/repomedic/modules/indexing/worker_handler.py`, `src/repomedic/modules/indexing/snapshot_store.py`, `src/repomedic/modules/github/router.py`, `apps/workers/indexer_worker.py`, `apps/workers/Dockerfile`, `tests/test_snapshot_store.py`, `tests/test_github_webhook_unit.py`, `tests/test_retrieval_rrf.py`, `tests/test_indexing_pipeline_integration.py`
+  - Phase 3.1:
+    - Modified: `src/repomedic/modules/agent/__init__.py`
+    - Created: `src/repomedic/modules/agent/framing.py`, `src/repomedic/modules/agent/schemas.py`, `src/repomedic/modules/agent/patching.py`, `src/repomedic/modules/agent/sandbox_adapter.py`, `src/repomedic/modules/agent/registry.py`, `tests/test_agent_tools.py`, `tests/test_agent_tools_integration.py`
 - **Workers (`apps/workers/`):** `Dockerfile`, `indexer_worker.py`, `agent_worker.py`
 - **Frontend (`apps/web/`):** Next.js 16 scaffold (`package.json`, `package-lock.json`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/repos/page.tsx`, `src/app/runs/page.tsx`, `src/app/evals/page.tsx`, `src/components/providers.tsx`, `src/components/sidebar.tsx`, `src/components/system-health-card.tsx`, `src/components/ui/{button,badge,card,separator}.tsx`, `src/lib/api.ts`, `src/lib/utils.ts`)
 - **Infra (`infra/`):** `postgres/init.sql`, `sandbox/Dockerfile.python-base`
@@ -153,6 +164,17 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 3.1 Backend (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 66 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\pytest.exe -v -m "not integration"` | `0` | `256 passed, 48 deselected in 5.51s` |
+| `.\.venv\Scripts\pytest.exe -v` | `0` | `304 passed in 30.83s` |
+
+- Live cleanup check verified `0` stray DB rows across all 13 public tables, `0` stray Redis keys (`REDIS_KEYS=0 []`), and LF line endings (`CRLF=False`) on all 8 created/modified files.
 
 ### Pre-Phase-3 Hardening (`apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |
@@ -313,16 +335,16 @@
     - `GeminiEmbeddingProvider` authenticates exclusively via the `x-goog-api-key` header and redacts the key from any error preview text.
     - `indexer_worker.py` uses `GeminiEmbeddingProvider` when `GEMINI_API_KEY` is non-empty and falls back to deterministic offline `HashEmbeddingProvider` (`hash-embedding-v1`) for local development/testing.
     - `worker_consumer.py` remains untouched so all Phase 1 worker tests remain backwards-compatible.
-13. **Phase 2.4 Retrieval & Git state notes:**
-    - Slices 2.3 and 2.4 are both currently uncommitted on branch `phase-2/indexing-pipeline-and-worker` (base `80da726`); commit Slices 2.3 and 2.4 before starting Phase 3.
+13. **Phase 2.4 Retrieval notes:**
     - All lexical search uses `plainto_tsquery('english', query)` (never raw `to_tsquery`), and all `LIKE` patterns (`path_prefix` and symbol suffix matching) escape `\`, `%`, and `_` with `ESCAPE '\'`.
+    - Phase 2.3, 2.4, and Pre-Phase-3 hardening fixes are all committed on history leading to `c04bdae`.
 14. **Phase 5/6 Compose Backlog:** Wire a dedicated `OutboxRelay` runner and a shared snapshot cache volume between `indexer-worker` and `agent-worker` in `docker-compose.yml` during Phase 5/6 deployment wiring.
 
 ---
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 3 — Slice 3.1: Controlled Tool Contracts & Registry** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), and [`adr/0002-model-providers-and-embedding-strategy.md`](adr/0002-model-providers-and-embedding-strategy.md)):
+Begin **Phase 3 — Slice 3.2: LLM Provider Abstraction & Cost Accounting** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), and [`adr/0002-model-providers-and-embedding-strategy.md`](adr/0002-model-providers-and-embedding-strategy.md)):
 
-1. Implement strict Pydantic v2 input/output schemas and registry for the 8 controlled tools (`search_code`, `get_file`, `get_symbol`, `get_references`, `apply_patch`, `inspect_diff`, `run_tests`, `run_command`) with `<untrusted_data>` framing and a mocked sandbox adapter prior to Phase 4.
-2. Follow with Slice 3.2 (`LLMProvider` abstraction: Gemini primary → Grok xAI fallback with token & USD cost accounting) and Slice 3.3 (bounded agent orchestrator with `max_steps = 15`, token/USD budget, timeout, duplicate tool-call loop detector, Confidence Gate, and `run_steps` / `run_events` persistence).
+1. Implement the `LLMProvider` abstraction under `apps/api/src/repomedic/modules/agent/` (Gemini primary → Grok xAI fallback with structured tool-call support, strict Pydantic parsing, key sanitization, and exact token & USD cost accounting per call) plus offline unit tests using `httpx.MockTransport`.
+2. Follow with Slices 3.3–3.4: bounded agent orchestrator (`max_steps = 15`, token/USD budget, wall-clock timeout, duplicate tool-call loop detector using `canonical_args_hash`, structured Root-Cause Confidence Gate gating `ToolExecutionContext.confidence_gate_passed`, and `run_steps` / `run_events` persistence).
