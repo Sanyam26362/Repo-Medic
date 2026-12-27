@@ -26,6 +26,16 @@ function readMetricNumber(metrics: Record<string, unknown>, keys: readonly strin
   return null;
 }
 
+function readMetricString(metrics: Record<string, unknown>, keys: readonly string[]): string | null {
+  for (const key of keys) {
+    const value = metrics[key];
+    if (typeof value === "string" && value.trim().length > 0) {
+      return value.trim();
+    }
+  }
+  return null;
+}
+
 function formatPercent(value: number | null): string {
   if (value === null) {
     return "—";
@@ -152,8 +162,49 @@ export function EvalsView() {
   }, [evalRuns]);
 
   const headlineRun = useMemo(() => {
+    const hybridWithPass = evalRuns.find(
+      (run) =>
+        run.retrieval_mode === "hybrid" &&
+        readMetricNumber(run.metrics, ["pass_at_1", "pass@1"]) !== null,
+    );
+    if (hybridWithPass) {
+      return hybridWithPass;
+    }
+    const anyWithPass = evalRuns.find(
+      (run) => readMetricNumber(run.metrics, ["pass_at_1", "pass@1"]) !== null,
+    );
+    if (anyWithPass) {
+      return anyWithPass;
+    }
     return evalRuns.find((run) => run.retrieval_mode === "hybrid") ?? evalRuns[0] ?? null;
   }, [evalRuns]);
+
+  const ablationEmbeddingModel = useMemo(() => {
+    for (const mode of RETRIEVAL_MODES) {
+      const match = evalRuns.find(
+        (run) =>
+          run.retrieval_mode === mode &&
+          readMetricNumber(run.metrics, ["recall_at_5", "recall@5"]) !== null,
+      );
+      if (match) {
+        const model = readMetricString(match.metrics, ["embedding_model"]);
+        if (model !== null) {
+          return model;
+        }
+      }
+    }
+    return null;
+  }, [evalRuns]);
+
+  const headlineExecutionMode = headlineRun
+    ? readMetricString(headlineRun.metrics, ["execution_mode"])
+    : null;
+  const headlineLlmModel = headlineRun
+    ? readMetricString(headlineRun.metrics, ["llm_model"])
+    : null;
+  const headlineCasesEvaluated = headlineRun
+    ? readMetricNumber(headlineRun.metrics, ["cases_evaluated"])
+    : null;
 
   const passAt1 = headlineRun
     ? readMetricNumber(headlineRun.metrics, ["pass_at_1", "pass@1"])
@@ -276,21 +327,31 @@ export function EvalsView() {
           <BarChart3 className="mx-auto h-6 w-6 text-zinc-500" />
           <h2 className="mt-3 text-sm font-medium text-zinc-200">No evaluation runs recorded</h2>
           <p className="mt-1 text-xs text-zinc-500">
-            3-way <code className="font-mono text-zinc-300">Recall@5</code> ablation bars and
-            end-to-end metrics will populate once Phase 8 benchmark runs are persisted to{" "}
+            Run <code className="font-mono text-zinc-300">evals/run_ablation.py --persist</code>,{" "}
+            <code className="font-mono text-zinc-300">evals/run_benchmark.py --persist</code>, or{" "}
+            <code className="font-mono text-zinc-300">evals/seed_eval_runs.py</code> to populate{" "}
             <code className="font-mono text-zinc-300">eval_runs</code>.
           </p>
         </div>
       ) : (
         <>
           <section className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5">
-            <h2 className="text-sm font-semibold text-zinc-100">
-              3-Way Recall@5 Retrieval Ablation
-            </h2>
-            <p className="mt-0.5 text-xs text-zinc-400">
-              Latest recorded <code className="font-mono text-zinc-300">recall_at_5</code> per
-              retrieval strategy.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-zinc-100">
+                  3-Way Recall@5 Retrieval Ablation
+                </h2>
+                <p className="mt-0.5 text-xs text-zinc-400">
+                  Latest recorded <code className="font-mono text-zinc-300">recall_at_5</code> per
+                  retrieval strategy.
+                </p>
+              </div>
+              {ablationEmbeddingModel !== null ? (
+                <span className="inline-flex items-center rounded-full border border-zinc-700 bg-zinc-950 px-2.5 py-0.5 font-mono text-[11px] text-zinc-300">
+                  embedding: {ablationEmbeddingModel}
+                </span>
+              ) : null}
+            </div>
             <div className="mt-4 space-y-3">
               {RETRIEVAL_MODES.map((mode) => {
                 const percent = ablationByMode.get(mode) ?? null;
@@ -315,7 +376,29 @@ export function EvalsView() {
             </div>
           </section>
 
-          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <section className="space-y-3">
+            {headlineExecutionMode !== null ||
+            headlineLlmModel !== null ||
+            headlineCasesEvaluated !== null ? (
+              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                {headlineExecutionMode !== null ? (
+                  <span className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-mono text-amber-200">
+                    mode: {headlineExecutionMode}
+                  </span>
+                ) : null}
+                {headlineLlmModel !== null ? (
+                  <span className="inline-flex items-center rounded-full border border-zinc-700 bg-zinc-950 px-2.5 py-0.5 font-mono text-zinc-300">
+                    llm: {headlineLlmModel}
+                  </span>
+                ) : null}
+                {headlineCasesEvaluated !== null ? (
+                  <span className="inline-flex items-center rounded-full border border-zinc-700 bg-zinc-950 px-2.5 py-0.5 font-mono text-zinc-300">
+                    cases: {Math.round(headlineCasesEvaluated)}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
               <div className="text-xs text-zinc-400">Pass@1</div>
               <div className="mt-1.5 font-mono text-xl font-semibold text-emerald-300">
@@ -347,6 +430,7 @@ export function EvalsView() {
                 {avgTokens !== null ? formatTokens(avgTokens) : "—"} /{" "}
                 {avgCostUsd !== null ? formatCostUsd(avgCostUsd) : "—"}
               </div>
+            </div>
             </div>
           </section>
 

@@ -69,10 +69,10 @@ export function Sidebar() {
         <div className="flex items-center justify-between">
           <span>Phase</span>
           <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-zinc-300">
-            6 / 8
+            8 / 8
           </span>
         </div>
-        <p className="mt-1.5 text-zinc-500">Phase 6 · Observability</p>
+        <p className="mt-1.5 text-zinc-500">v1.0 · Complete</p>
       </div>
     </aside>
   );

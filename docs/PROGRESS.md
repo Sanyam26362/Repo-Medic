@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 8 In Progress — Slice 8.3 Complete — Ready for Slice 8.4**
+**Phase 8 Complete — All Phases (0–8) Exit Gates Verified — RepoMedic v1.0 Ready**
 
 - Last updated: `2026-12-27`
-- Branch: `phase-8/e2e-benchmark-reporter` (uncommitted Phase 8 Slice 8.3)
+- Branch: `phase-8/dashboard-and-portfolio-packaging` (uncommitted Phase 8 Slice 8.4)
 
 ---
 
@@ -308,6 +308,15 @@
   - Extracted `_classify_patch_outcome(static_valid, fail_to_pass_passed, pass_to_pass_passed)` in `benchmark.py` so only explicit `pass_to_pass_passed is False` marks `introduced_regression=True` (`None` is never misclassified as a regression), added `Patch.id.desc()` tie-breaker to the `Patch` query, and added `test_classify_patch_outcome_handles_nullable_p2p_accurately`
 - [x] Added offline unit tests (`apps/api/tests/test_eval_benchmark_unit.py`, 3 tests) and live PostgreSQL + Docker integration test (`apps/api/tests/test_eval_benchmark_integration.py`, 1 test covering mixed outcomes `Pass@1`/regressing-patch/`LOW_CONFIDENCE` = `1/3`, `2/3`, `0.5`, automatic cleanup, `persist_benchmark_eval_run` + FastAPI `GET /api/evals`, and `0` leaked containers)
 
+### Part 34 — Phase 8.4 `/evals` Dashboard Polish, Compose Worker Volume, Seeding CLI & Final Portfolio Docs
+- [x] Updated `apps/web/src/components/evals-view.tsx`: fixed `headlineRun` selection to prefer newest `hybrid` run with `pass_at_1 !== null` (falling back to any run with `pass_at_1 !== null`, then newest `hybrid`, then `evalRuns[0]`), added runtime-guarded `readMetricString` helper, rendered provenance badges (`embedding_model` on 3-way `Recall@5` card; `execution_mode`, `llm_model`, and `cases_evaluated` on E2E headline cards), and updated empty-state copy to point to `evals/run_ablation.py --persist`, `evals/run_benchmark.py --persist`, or `evals/seed_eval_runs.py`
+- [x] Updated `apps/web/src/components/sidebar.tsx` (`8 / 8`, `v1.0 · Complete`) and `apps/web/src/app/page.tsx` (`v1.0 · Control Plane`, cleaned stale phase tags on feature cards)
+- [x] Created `evals/seed_eval_runs.py` CLI (`--ablation-json`, `--benchmark-json`, `--clear`) validating checked-in `retrieval_ablation.json` and `e2e_benchmark.json` and seeding/clearing 4 `[seeded]` `EvalRun` rows (moved JSON file reads into `main()` to satisfy `ruff` `ASYNC240`)
+- [x] Added `apps/api/tests/test_eval_reports_and_dashboard_contract.py` (1 offline contract test + 2 `@pytest.mark.integration` order-independence tests verifying `ablation_then_benchmark` and `benchmark_then_ablation` via FastAPI `GET /api/evals` and `GET /api/evals/{id}` with clean teardown)
+- [x] Updated `docker-compose.yml`: added shared named volume `snapshot_cache` mounted at `/var/lib/repomedic/snapshots` (`SNAPSHOT_CACHE_DIR`) on both `indexer-worker` and `agent-worker`, and passed optional `OTEL_ENABLED`, `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT`, and `ALERT_WEBHOOK_URL` (`${VAR:-}` defaults) to `api`, `indexer-worker`, and `agent-worker`
+- [x] Finalized `evals/README.md` and root `README.md` with Mermaid system architecture + 11-state run state machine diagrams, security/hardening summary, verbatim benchmark/ablation tables with honest provenance notices, quickstart, quality gates, and all Phases 0–8 checked off `[x]`
+- [x] **Phase 8 & v1.0 Exit Gates Verified:** `768 passed` across the full live PostgreSQL + Redis + Docker suite; `ruff`, `mypy --strict` (`src`, `tests`, `..\workers`), `alembic check`, `build_datasets.py --verify`, `seed_eval_runs.py` + `--clear`, `docker compose config`, frontend `typecheck`/`lint`/`build` (`8/8` routes), and strict boundary scan (`STRICT_BOUNDARY_HITS=0`) all passed with zero stray DB rows, zero Redis keys, zero leaked containers, and LF line endings
+
 ---
 
 ## Files Created / Modified
@@ -402,6 +411,30 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 8.4 Final Exit Gates — All Phases (0–8) Verified (`phase-8/dashboard-and-portfolio-packaging`, `apps/api` & `apps/web`, Docker Engine `29.8.0`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `docker compose config --quiet` | `0` | Valid |
+| `docker compose --profile workers config --quiet` | `0` | Valid |
+| `.\.venv\Scripts\alembic.exe check` | `0` | `No new upgrade operations detected.` |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers ..\..\evals` | `0` | `All checks passed!` (after moving file reads into `main()` in `evals/seed_eval_runs.py`) |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 126 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\python.exe ..\workers\indexer_worker.py --check` | `0` | `ready: true` (`HashEmbeddingProvider`, `github_app_configured: false`) |
+| `.\.venv\Scripts\python.exe ..\workers\agent_worker.py --check` | `0` | `ready: true` (`sandbox: ok`, `DockerSandboxAdapter`, `github_app_configured: false`) |
+| `.\.venv\Scripts\python.exe ..\..\evals\build_datasets.py --verify` | `0` | `VERIFIED: curated_python_36.json and swebench_lite_subset.json passed all checks.` |
+| `.\.venv\Scripts\python.exe ..\..\evals\seed_eval_runs.py` / `--clear` | `0` | Seeded 4 rows, cleared 4 `[seeded]` rows |
+| `.\.venv\Scripts\pytest.exe -v tests/test_eval_reports_and_dashboard_contract.py` | `0` | `3 passed in 2.17s` |
+| `.\.venv\Scripts\pytest.exe -q -m "not integration"` | `0` | `649 passed, 119 deselected in 23.07s` |
+| `.\.venv\Scripts\pytest.exe -q` (full live Postgres + Redis + Docker suite) | `0` | `768 passed in 206.34s (0:03:26)` |
+| `npm run typecheck` (`apps/web`) | `0` | `tsc --noEmit` passed |
+| `npm run lint` (`apps/web`) | `0` | `eslint` passed |
+| `npm run build` (`apps/web`) | `0` | Next.js `16.5.3` (Turbopack) built 8/8 routes with zero warnings |
+| Strict frontend import/XSS boundary scan (`apps/web/src`) | `0` | `STRICT_BOUNDARY_HITS=0` |
+| `docker ps -a --filter label=repomedic.sandbox=true --format "{{.ID}} {{.Status}}"` | `0` | Empty (zero leaked sandbox containers) |
+
+- Cleanup check confirmed `DB_TABLES=13 DB_NONZERO={}`, `REDIS_KEYS=0 []`, and LF line endings (`CR_COUNT=0`) on all 8 created/modified Slice 8.4 files (`evals-view.tsx`, `sidebar.tsx`, `page.tsx`, `seed_eval_runs.py`, `test_eval_reports_and_dashboard_contract.py`, `docker-compose.yml`, `evals/README.md`, `README.md`).
 
 ### Phase 8.3 End-to-End Resolution Benchmark (`phase-8/e2e-benchmark-reporter`, `apps/api`, Docker Engine `29.8.0`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |
@@ -906,7 +939,8 @@
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 8 — Slice 8.4: `/evals` Dashboard Verification, Compose Worker Polish & Final Portfolio `README.md`** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`evals/README.md`](../evals/README.md)):
+**RepoMedic v1.0 (Phases 0–8) is complete and verified.** Recommended optional post-v1.0 follow-ups:
 
-1. Verify `/evals` dashboard rendering against persisted `EvalRun` rows (both ablation and 36/36 E2E benchmark shapes).
-2. Finalize `evals/README.md`, Compose worker polish (if applicable), and root `README.md` with architecture diagrams, real benchmark tables (clearly labeled with provenance), and reproducible run instructions; run final full quality gates across backend, workers, frontend, and Compose.
+1. Commit and merge `phase-8/dashboard-and-portfolio-packaging` into `main` and tag `v1.0.0`.
+2. Re-run `evals/run_ablation.py --provider gemini --persist` and `evals/run_benchmark.py --mode live --provider gemini --persist` with live `GEMINI_API_KEY` (and optional `XAI_API_KEY`) to publish live-LLM metrics alongside the deterministic baselines.
+3. Optionally extend `evals/` with remote cloning support for `swebench_lite_subset.json` in a dedicated sandboxed runner environment.
