@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 7 Complete — All Exit Gates Verified — Ready for Phase 8**
+**Phase 8 In Progress — Slice 8.1 Complete — Ready for Slice 8.2**
 
 - Last updated: `2026-12-27`
-- Branch: `fix/worker-otel-and-alert-wiring` (uncommitted Phase 7.4 hardening fix: worker OTel + alert wiring & recursive alert redaction)
+- Branch: `phase-8/benchmark-dataset-and-harness` (uncommitted Phase 8 Slice 8.1)
 
 ---
 
@@ -281,6 +281,14 @@
   - `apps/api/tests/test_rate_limits_alerts_and_otel.py`: added 7 offline unit tests covering recursive list/tuple redaction (`redact_alert_details` & `AlertEvent`), `indexer_worker` and `agent_worker` `process_message`/`run(check_only=False, once=True)` telemetry + alert lifecycle and injection ownership, and `--check` negative cases with `OTEL_ENABLED=true` & `ALERT_WEBHOOK_URL` set (now 19 tests in that file)
 - [x] **Phase 7 Exit Gates Verified:** 100% of adversarial prompt-injection, sandbox breakout/OOM/fork-bomb/tmpfs/symlink/secret-leak, worker crash-recovery (`XAUTOCLAIM` + real `proc.kill()`), rate-limit, alert-hook, OTel span-export, and GitHub hardening tests pass (`721 passed` pre-review-fix full live suite; `37 passed` post-review-fix targeted suite + `616 passed` offline suite; `22 passed` targeted + `623 passed` offline after worker OTel/alert wiring fix); frontend `typecheck`/`lint`/`build` pass with zero warnings; zero leaked containers, DB rows, or Redis keys
 
+### Part 31 — Phase 8.1 Benchmark Dataset Contracts, Curated 36-Issue Suite & SWE-bench Lite Subset
+- [x] Created `apps/api/src/repomedic/modules/evals/dataset.py`: strict frozen Pydantic v2 (`extra="forbid"`) contracts (`BenchmarkSource`, `BenchmarkCase`, `BenchmarkDataset` with `schema_version=1` & unique `case_id` enforcement), `validate_commit_sha` reuse, relative POSIX path & pytest target validation (blocking `..`, leading `/`, `\`, NUL, drive letters, and leading `-` flags), `DatasetValidationError`, `load_benchmark_dataset`, `save_benchmark_dataset` (canonical sorted JSON with LF trailing newline), and `filter_benchmark_cases`
+- [x] Created `apps/api/src/repomedic/modules/evals/curated_suite.py`: deterministic generator for 36 self-contained pure-Python/Pytest bug cases across 6 multi-file packages (`ledgerflow`, `cronpulse`, `textkit`, `pathguard`, `cartengine`, `statdesk`; 6 bugs & 13 `.py` files per package, >= 25 Tree-sitter AST chunks per repo, `pyproject.toml` with `pythonpath = ["src"]`), single-bug injection per case, programmatic `difflib` gold/repro unified diffs, safe allowlisted-env `subprocess.run(..., shell=False)` git materializer (`materialize_curated_case_repo`, `materialize_curated_suite`) pinned to `2026-01-01T00:00:00Z` + `core.autocrlf=false`, and `build_curated_dataset`
+- [x] Generated and checked in `evals/datasets/curated_python_36.json` (`repomedic-curated-python-36`, 36 cases with exact deterministic 40-char `commit_sha`s)
+- [x] Created and checked in `evals/datasets/swebench_lite_subset.json` (`swebench-lite-subset-10`, 10 real verified Python/Pytest instances fetched from `princeton-nlp/SWE-bench_Lite` test split across `astropy/astropy`, `mwaskom/seaborn`, `pallets/flask`, `psf/requests`, and `pytest-dev/pytest`)
+- [x] Created `evals/build_datasets.py` CLI (`--verify`, `--regenerate`, `--materialize-dir`) and exported all public dataset/curated symbols from `apps/api/src/repomedic/modules/evals/__init__.py`
+- [x] Added offline unit tests (`apps/api/tests/test_eval_datasets.py`, 17 tests) and live Docker sandbox integration tests (`apps/api/tests/test_eval_datasets_integration.py`, 7 `@pytest.mark.integration` tests proving `TwoStageVerifier` + `DockerSandboxAdapter` pass on 1 representative case per package and fail when `gold_patch` is omitted, with zero leaked containers)
+
 ---
 
 ## Files Created / Modified
@@ -375,6 +383,21 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 8.1 Benchmark Dataset Contracts, Curated 36-Issue Suite & SWE-bench Lite Subset (`phase-8/benchmark-dataset-and-harness`, `apps/api`, Docker Engine `29.8.0`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers ..\..\evals` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 119 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\python.exe ..\..\evals\build_datasets.py --verify` | `0` | `VERIFIED: curated_python_36.json and swebench_lite_subset.json passed all checks.` |
+| `.\.venv\Scripts\pytest.exe -v tests/test_eval_datasets.py` | `0` | `17 passed in 14.57s` |
+| `.\.venv\Scripts\pytest.exe -v tests/test_eval_datasets_integration.py` | `0` | `7 passed in 51.84s` (6 positive representative cases + 1 negative repro-only case) |
+| `.\.venv\Scripts\pytest.exe -q -m "not integration"` | `0` | `640 passed, 114 deselected in 25.68s` |
+| `docker ps -a --filter label=repomedic.sandbox=true --format "{{.ID}} {{.Status}}"` | `0` | Empty (zero leaked sandbox containers) |
+
+- LF line-ending check confirmed `CR_COUNT=0` on all 8 created/modified Slice 8.1 files (`__init__.py`, `dataset.py`, `curated_suite.py`, `test_eval_datasets.py`, `test_eval_datasets_integration.py`, `build_datasets.py`, `curated_python_36.json`, `swebench_lite_subset.json`).
+- Note: `curated_suite.py` line-wrapping edits after the initial Docker run were purely string-literal splits with zero generated-file or runtime changes; `ruff`, `mypy`, and LF checks were re-run cleanly after the final wrap.
 
 ### Phase 7.4 Hardening Fix — Worker OTel/Alert Wiring & Recursive Alert Redaction (`fix/worker-otel-and-alert-wiring`, `apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |
@@ -834,8 +857,8 @@
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 8 — Benchmarking, Ablation Study & Portfolio Packaging** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`evals/README.md`](../evals/README.md)):
+Begin **Phase 8 — Slice 8.2: Automated 3-Way `Recall@5` Retrieval Ablation Runner** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`evals/README.md`](../evals/README.md)):
 
-1. Curate a reproducible Python/Pytest issue benchmark suite (30–40 issues + SWE-bench Lite subset) inside `evals/`.
-2. Build the automated 3-way `Recall@5` ablation runner (vector-only vs lexical-only vs hybrid AST+RRF) and end-to-end metrics reporter (`Pass@1`, patch success rate, regression rate, median/p95 resolution time, token & USD cost per issue).
-3. Render results in the Benchmark Dashboard (`/evals`) and finalize root `README.md` with architecture diagrams and reproducible run instructions.
+1. Implement `apps/api/src/repomedic/modules/evals/ablation.py` (comparing `vector`-only vs `lexical`-only vs `hybrid` AST+RRF on the checked-in `curated_python_36.json` dataset using exact pinned `commit_sha`s and `ground_truth_files` / `ground_truth_symbols`).
+2. Add CLI runner `evals/run_ablation.py` producing reproducible structured JSON/Markdown `Recall@5` reports (and optionally persisting summary rows to `eval_runs`).
+3. Add offline unit tests and live PostgreSQL 16 + `pgvector` integration tests verifying deterministic 3-way ablation metrics.

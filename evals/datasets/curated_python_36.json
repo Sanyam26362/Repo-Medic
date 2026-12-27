@@ -1,0 +1,1159 @@
+{
+  "cases": [
+    {
+      "case_id": "ledgerflow-tax-exempt-items",
+      "category": "logic",
+      "commit_sha": "6d2d31d9899493d9a3a082fd66bfd13d2aa80e1e",
+      "fail_to_pass_tests": [
+        "tests/test_repro_tax_exempt.py"
+      ],
+      "gold_patch": "--- a/src/ledgerflow/totals.py\n+++ b/src/ledgerflow/totals.py\n@@ -26,6 +26,6 @@\n         raise BillingError(\"tax_rate must be non-negative\")\n     taxable_base = Decimal(\"0.00\")\n     for item in invoice.items:\n-        if True:\n+        if item.taxable:\n             taxable_base += item.unit_price * item.quantity\n     return (taxable_base * tax_rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)\n",
+      "ground_truth_files": [
+        "src/ledgerflow/totals.py"
+      ],
+      "ground_truth_symbols": [
+        "compute_tax_amount"
+      ],
+      "issue_body": "Invoices containing a mix of taxable goods and exempt services return an inflated tax figure. For example, a $100 taxable line plus a $50 exempt line at 10% tax produces $15.00 instead of $10.00.",
+      "issue_number": 101,
+      "issue_title": "Sales tax is incorrectly charged on non-taxable invoice lines",
+      "metadata": {
+        "package_name": "ledgerflow",
+        "repro_test_file": "tests/test_repro_tax_exempt.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_totals.py",
+        "tests/test_discounts.py",
+        "tests/test_refunds.py",
+        "tests/test_aging_and_currency.py"
+      ],
+      "repo_slug": "repomedic-evals/ledgerflow",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_tax_exempt.py\n@@ -0,0 +1,14 @@\n+from datetime import date\n+from decimal import Decimal\n+from ledgerflow.models import Invoice, LineItem\n+from ledgerflow.totals import compute_tax_amount\n+\n+\n+def test_exempt_lines_excluded_from_tax() -> None:\n+    inv = Invoice(\n+        \"inv-tax\",\n+        (LineItem(\"GOOD\", 1, Decimal(\"100.00\"), taxable=True),\n+         LineItem(\"SVC\", 1, Decimal(\"50.00\"), taxable=False)),\n+        date(2026, 2, 1),\n+    )\n+    assert compute_tax_amount(inv, Decimal(\"0.10\")) == Decimal(\"10.00\")\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "ledgerflow-discount-divisor",
+      "category": "arithmetic",
+      "commit_sha": "d44b02adaede9f47c68149fe273cba4f6caf10c1",
+      "fail_to_pass_tests": [
+        "tests/test_repro_pct_discount.py"
+      ],
+      "gold_patch": "--- a/src/ledgerflow/discounts.py\n+++ b/src/ledgerflow/discounts.py\n@@ -13,7 +13,7 @@\n     \"\"\"Apply a percentage discount in [0, 100] and floor at zero.\"\"\"\n     if percent < 0 or percent > Decimal(\"100\"):\n         raise BillingError(\"discount percent must be between 0 and 100\")\n-    discounted = amount * (Decimal(\"100\") - percent)\n+    discounted = amount * (Decimal(\"100\") - percent) / Decimal(\"100\")\n     return max(Decimal(\"0.00\"), discounted.quantize(TWO_PLACES, rounding=ROUND_HALF_UP))\n \n \n",
+      "ground_truth_files": [
+        "src/ledgerflow/discounts.py"
+      ],
+      "ground_truth_symbols": [
+        "apply_percentage_discount"
+      ],
+      "issue_body": "When customers apply a 20% promo discount to a $100 balance, billing shows $8000.00 instead of $80.00. It looks like the percentage factor is being applied without converting from percent to ratio.",
+      "issue_number": 102,
+      "issue_title": "Percentage discount returns a value 100x too large",
+      "metadata": {
+        "package_name": "ledgerflow",
+        "repro_test_file": "tests/test_repro_pct_discount.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_totals.py",
+        "tests/test_discounts.py",
+        "tests/test_refunds.py",
+        "tests/test_aging_and_currency.py"
+      ],
+      "repo_slug": "repomedic-evals/ledgerflow",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_pct_discount.py\n@@ -0,0 +1,6 @@\n+from decimal import Decimal\n+from ledgerflow.discounts import apply_percentage_discount\n+\n+\n+def test_twenty_percent_discount() -> None:\n+    assert apply_percentage_discount(Decimal(\"100.00\"), Decimal(\"20\")) == Decimal(\"80.00\")\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "ledgerflow-refund-exact-balance",
+      "category": "boundary",
+      "commit_sha": "ac66304e3d8fea521942cc416293ad0141749ff2",
+      "fail_to_pass_tests": [
+        "tests/test_repro_refund_exact.py"
+      ],
+      "gold_patch": "--- a/src/ledgerflow/refunds.py\n+++ b/src/ledgerflow/refunds.py\n@@ -21,4 +21,4 @@\n     if request <= 0:\n         raise RefundError(\"refund request must be positive\")\n     remaining = calculate_refundable_balance(paid, refunded)\n-    return request < remaining\n+    return request <= remaining\n",
+      "ground_truth_files": [
+        "src/ledgerflow/refunds.py"
+      ],
+      "ground_truth_symbols": [
+        "validate_refund_amount"
+      ],
+      "issue_body": "A customer paid $100 and already received a $40 partial refund. Trying to refund the exact remaining $60 returns False instead of allowing the full balance to be refunded.",
+      "issue_number": 103,
+      "issue_title": "Full remaining refund request is rejected as exceeding balance",
+      "metadata": {
+        "package_name": "ledgerflow",
+        "repro_test_file": "tests/test_repro_refund_exact.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_totals.py",
+        "tests/test_discounts.py",
+        "tests/test_refunds.py",
+        "tests/test_aging_and_currency.py"
+      ],
+      "repo_slug": "repomedic-evals/ledgerflow",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_refund_exact.py\n@@ -0,0 +1,6 @@\n+from decimal import Decimal\n+from ledgerflow.refunds import validate_refund_amount\n+\n+\n+def test_exact_remaining_refund_allowed() -> None:\n+    assert validate_refund_amount(Decimal(\"100.00\"), Decimal(\"40.00\"), Decimal(\"60.00\")) is True\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "ledgerflow-currency-inverted-fx",
+      "category": "arithmetic",
+      "commit_sha": "b2a220a071f037dab6f5fea66d97469441c7d5e5",
+      "fail_to_pass_tests": [
+        "tests/test_repro_fx_conversion.py"
+      ],
+      "gold_patch": "--- a/src/ledgerflow/currency.py\n+++ b/src/ledgerflow/currency.py\n@@ -26,5 +26,5 @@\n     if src == dst:\n         return amount.quantize(TWO_PLACES, rounding=ROUND_HALF_UP)\n     usd_value = amount * rates_to_usd[src]\n-    converted = usd_value * rates_to_usd[dst]\n+    converted = usd_value / rates_to_usd[dst]\n     return converted.quantize(TWO_PLACES, rounding=ROUND_HALF_UP)\n",
+      "ground_truth_files": [
+        "src/ledgerflow/currency.py"
+      ],
+      "ground_truth_symbols": [
+        "convert_currency"
+      ],
+      "issue_body": "Converting EUR to GBP using USD-base rates yields wrong totals. With rates EUR=1.20 USD and GBP=1.50 USD, converting 100 EUR should yield 80.00 GBP, but the billing service outputs 180.00 GBP.",
+      "issue_number": 104,
+      "issue_title": "Cross-currency conversion multiplies by target FX rate instead of dividing",
+      "metadata": {
+        "package_name": "ledgerflow",
+        "repro_test_file": "tests/test_repro_fx_conversion.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_totals.py",
+        "tests/test_discounts.py",
+        "tests/test_refunds.py",
+        "tests/test_aging_and_currency.py"
+      ],
+      "repo_slug": "repomedic-evals/ledgerflow",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_fx_conversion.py\n@@ -0,0 +1,7 @@\n+from decimal import Decimal\n+from ledgerflow.currency import convert_currency\n+\n+\n+def test_eur_to_gbp_via_usd() -> None:\n+    rates = {\"USD\": Decimal(\"1.00\"), \"EUR\": Decimal(\"1.20\"), \"GBP\": Decimal(\"1.50\")}\n+    assert convert_currency(Decimal(\"100.00\"), \"EUR\", \"GBP\", rates) == Decimal(\"80.00\")\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "ledgerflow-aging-due-today",
+      "category": "boundary",
+      "commit_sha": "aec36ac3e7fd23503df7ab752821a3ef675e7197",
+      "fail_to_pass_tests": [
+        "tests/test_repro_aging_due_today.py"
+      ],
+      "gold_patch": "--- a/src/ledgerflow/aging.py\n+++ b/src/ledgerflow/aging.py\n@@ -8,7 +8,7 @@\n def classify_aging_bucket(due_date: date, as_of: date) -> str:\n     \"\"\"Classify an unpaid invoice into AR aging buckets.\"\"\"\n     days_overdue = (as_of - due_date).days\n-    if days_overdue < 0:\n+    if days_overdue <= 0:\n         return \"current\"\n     if days_overdue <= 30:\n         return \"1-30\"\n",
+      "ground_truth_files": [
+        "src/ledgerflow/aging.py"
+      ],
+      "ground_truth_symbols": [
+        "classify_aging_bucket"
+      ],
+      "issue_body": "On the exact due date (`days_overdue == 0`), AR aging reports list the invoice in the `1-30` late bucket instead of `current`. Customers are prematurely receiving overdue reminders.",
+      "issue_number": 105,
+      "issue_title": "Invoices due today are bucketed as 1-30 days overdue",
+      "metadata": {
+        "package_name": "ledgerflow",
+        "repro_test_file": "tests/test_repro_aging_due_today.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_totals.py",
+        "tests/test_discounts.py",
+        "tests/test_refunds.py",
+        "tests/test_aging_and_currency.py"
+      ],
+      "repo_slug": "repomedic-evals/ledgerflow",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_aging_due_today.py\n@@ -0,0 +1,6 @@\n+from datetime import date\n+from ledgerflow.aging import classify_aging_bucket\n+\n+\n+def test_due_today_is_current() -> None:\n+    assert classify_aging_bucket(date(2026, 3, 15), date(2026, 3, 15)) == \"current\"\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "ledgerflow-subtotal-missing-qty",
+      "category": "logic",
+      "commit_sha": "08523d25acad7e00b9799879617d900df53b30ae",
+      "fail_to_pass_tests": [
+        "tests/test_repro_subtotal_qty.py"
+      ],
+      "gold_patch": "--- a/src/ledgerflow/totals.py\n+++ b/src/ledgerflow/totals.py\n@@ -16,7 +16,7 @@\n     for item in invoice.items:\n         if item.quantity < 0:\n             raise BillingError(\"quantity must be non-negative\")\n-        total += item.unit_price\n+        total += item.unit_price * item.quantity\n     return total.quantize(TWO_PLACES, rounding=ROUND_HALF_UP)\n \n \n",
+      "ground_truth_files": [
+        "src/ledgerflow/totals.py"
+      ],
+      "ground_truth_symbols": [
+        "compute_subtotal"
+      ],
+      "issue_body": "An invoice with 3 units at $12.50 reports a subtotal of $12.50 rather than $37.50. Single-quantity tests missed it because multiplying by 1 masked the missing quantity factor.",
+      "issue_number": 106,
+      "issue_title": "Line items with quantity > 1 only contribute a single unit to subtotal",
+      "metadata": {
+        "package_name": "ledgerflow",
+        "repro_test_file": "tests/test_repro_subtotal_qty.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_totals.py",
+        "tests/test_discounts.py",
+        "tests/test_refunds.py",
+        "tests/test_aging_and_currency.py"
+      ],
+      "repo_slug": "repomedic-evals/ledgerflow",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_subtotal_qty.py\n@@ -0,0 +1,9 @@\n+from datetime import date\n+from decimal import Decimal\n+from ledgerflow.models import Invoice, LineItem\n+from ledgerflow.totals import compute_subtotal\n+\n+\n+def test_subtotal_respects_quantity() -> None:\n+    inv = Invoice(\"i2\", (LineItem(\"X\", 3, Decimal(\"12.50\")),), date(2026, 1, 1))\n+    assert compute_subtotal(inv) == Decimal(\"37.50\")\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "cronpulse-step-range-exclusive",
+      "category": "off_by_one",
+      "commit_sha": "b11c4b9fdf1f436e9b3fb867315e526fbec1f3da",
+      "fail_to_pass_tests": [
+        "tests/test_repro_step_inclusive.py"
+      ],
+      "gold_patch": "--- a/src/cronpulse/parser.py\n+++ b/src/cronpulse/parser.py\n@@ -24,4 +24,4 @@\n         lo, hi = val, val\n     if lo < minimum or hi > maximum or lo > hi:\n         raise ScheduleError(f\"range out of bounds: {expr}\")\n-    return list(range(lo, hi, step))\n+    return list(range(lo, hi + 1, step))\n",
+      "ground_truth_files": [
+        "src/cronpulse/parser.py"
+      ],
+      "ground_truth_symbols": [
+        "parse_step_range"
+      ],
+      "issue_body": "Scheduling a job with `0-30/10` produces `[0, 10, 20]` and silently skips the 30-minute mark. Cron ranges are expected to be inclusive on both ends.",
+      "issue_number": 201,
+      "issue_title": "Cron range expansion drops the upper bound minute",
+      "metadata": {
+        "package_name": "cronpulse",
+        "repro_test_file": "tests/test_repro_step_inclusive.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_parser.py",
+        "tests/test_backoff.py",
+        "tests/test_windows.py",
+        "tests/test_tz_and_clamp.py"
+      ],
+      "repo_slug": "repomedic-evals/cronpulse",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_step_inclusive.py\n@@ -0,0 +1,5 @@\n+from cronpulse.parser import parse_step_range\n+\n+\n+def test_inclusive_upper_bound() -> None:\n+    assert parse_step_range(\"0-30/10\", 0, 59) == [0, 10, 20, 30]\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "cronpulse-backoff-exponent",
+      "category": "off_by_one",
+      "commit_sha": "bd85723911ab8d2dc75df3293798ae3943619aa4",
+      "fail_to_pass_tests": [
+        "tests/test_repro_backoff_exp.py"
+      ],
+      "gold_patch": "--- a/src/cronpulse/backoff.py\n+++ b/src/cronpulse/backoff.py\n@@ -12,5 +12,5 @@\n         raise ScheduleError(\"attempt must be >= 1\")\n     if policy.base_seconds < 0 or policy.max_seconds < 0:\n         raise ScheduleError(\"policy durations must be non-negative\")\n-    raw = policy.base_seconds * (2 ** attempt)\n+    raw = policy.base_seconds * (2 ** (attempt - 1))\n     return min(raw, policy.max_seconds)\n",
+      "ground_truth_files": [
+        "src/cronpulse/backoff.py"
+      ],
+      "ground_truth_symbols": [
+        "compute_backoff_delay"
+      ],
+      "issue_body": "With `base_seconds=2.0` and `max_seconds=30.0`, attempt #1 sleeps 4.0s instead of 2.0s and attempt #2 sleeps 8.0s instead of 4.0s. Retries are shifted up by one power of two.",
+      "issue_number": 202,
+      "issue_title": "First retry already sleeps for double the configured base delay",
+      "metadata": {
+        "package_name": "cronpulse",
+        "repro_test_file": "tests/test_repro_backoff_exp.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_parser.py",
+        "tests/test_backoff.py",
+        "tests/test_windows.py",
+        "tests/test_tz_and_clamp.py"
+      ],
+      "repo_slug": "repomedic-evals/cronpulse",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_backoff_exp.py\n@@ -0,0 +1,8 @@\n+from cronpulse.backoff import compute_backoff_delay\n+from cronpulse.models import RetryPolicy\n+\n+\n+def test_first_attempt_uses_base_delay() -> None:\n+    policy = RetryPolicy(base_seconds=2.0, max_seconds=30.0)\n+    assert compute_backoff_delay(1, policy) == 2.0\n+    assert compute_backoff_delay(2, policy) == 4.0\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "cronpulse-jitter-unbounded-negative",
+      "category": "arithmetic",
+      "commit_sha": "14d396dde723b70050fbc78eef917ef6ef996f72",
+      "fail_to_pass_tests": [
+        "tests/test_repro_jitter_range.py"
+      ],
+      "gold_patch": "--- a/src/cronpulse/jitter.py\n+++ b/src/cronpulse/jitter.py\n@@ -11,5 +11,5 @@\n         raise ScheduleError(\"factor must be within [0, 1]\")\n     if unit_sample < 0 or unit_sample > 1:\n         raise ScheduleError(\"unit_sample must be within [0, 1]\")\n-    offset = (unit_sample - 1.0) * factor * delay\n+    offset = (2.0 * unit_sample - 1.0) * factor * delay\n     return max(0.0, delay + offset)\n",
+      "ground_truth_files": [
+        "src/cronpulse/jitter.py"
+      ],
+      "ground_truth_symbols": [
+        "apply_bounded_jitter"
+      ],
+      "issue_body": "When `unit_sample` is near 0.0 and `factor` is 1.0, jittered retry delays return values below zero or fail to subtract symmetrically. Wait: at `unit_sample=0.0, factor=0.5, delay=10.0`, we expect `5.0` but currently receive `0.0` because the offset drops `2.0 *` scaling.",
+      "issue_number": 203,
+      "issue_title": "Bounded jitter can produce negative sleep durations at high factors",
+      "metadata": {
+        "package_name": "cronpulse",
+        "repro_test_file": "tests/test_repro_jitter_range.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_parser.py",
+        "tests/test_backoff.py",
+        "tests/test_windows.py",
+        "tests/test_tz_and_clamp.py"
+      ],
+      "repo_slug": "repomedic-evals/cronpulse",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_jitter_range.py\n@@ -0,0 +1,6 @@\n+from cronpulse.jitter import apply_bounded_jitter\n+\n+\n+def test_jitter_midpoint_is_neutral() -> None:\n+    assert apply_bounded_jitter(10.0, 0.5, 0.5) == 10.0\n+    assert apply_bounded_jitter(10.0, 0.5, 1.0) == 15.0\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "cronpulse-adjacent-windows-overlap",
+      "category": "boundary",
+      "commit_sha": "caa23a49775b177af56d9b6eb3f381c7d941b8ea",
+      "fail_to_pass_tests": [
+        "tests/test_repro_adjacent_windows.py"
+      ],
+      "gold_patch": "--- a/src/cronpulse/windows.py\n+++ b/src/cronpulse/windows.py\n@@ -10,7 +10,7 @@\n     \"\"\"Return True if two half-open [start, end) windows strictly overlap.\"\"\"\n     if first.end < first.start or second.end < second.start:\n         raise ScheduleError(\"window end precedes start\")\n-    return first.start <= second.end and second.start <= first.end\n+    return first.start < second.end and second.start < first.end\n \n \n def window_duration_seconds(window: JobWindow) -> float:\n",
+      "ground_truth_files": [
+        "src/cronpulse/windows.py"
+      ],
+      "ground_truth_symbols": [
+        "windows_overlap"
+      ],
+      "issue_body": "Two consecutive half-open runs `[10:00, 10:05)` and `[10:05, 10:10)` share only a boundary instant, yet the overlap checker treats them as colliding and blocks dispatch of the second job.",
+      "issue_number": 204,
+      "issue_title": "Back-to-back scheduled job windows are flagged as overlapping",
+      "metadata": {
+        "package_name": "cronpulse",
+        "repro_test_file": "tests/test_repro_adjacent_windows.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_parser.py",
+        "tests/test_backoff.py",
+        "tests/test_windows.py",
+        "tests/test_tz_and_clamp.py"
+      ],
+      "repo_slug": "repomedic-evals/cronpulse",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_adjacent_windows.py\n@@ -0,0 +1,9 @@\n+from datetime import UTC, datetime\n+from cronpulse.models import JobWindow\n+from cronpulse.windows import windows_overlap\n+\n+\n+def test_touching_windows_do_not_overlap() -> None:\n+    a = JobWindow(datetime(2026, 1, 1, 10, 0, tzinfo=UTC), datetime(2026, 1, 1, 10, 5, tzinfo=UTC))\n+    b = JobWindow(datetime(2026, 1, 1, 10, 5, tzinfo=UTC), datetime(2026, 1, 1, 10, 10, tzinfo=UTC))\n+    assert windows_overlap(a, b) is False\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "cronpulse-clamp-ignores-maximum",
+      "category": "logic",
+      "commit_sha": "91068ba0c350796bb4b6cff642200391fba2c70e",
+      "fail_to_pass_tests": [
+        "tests/test_repro_clamp_max.py"
+      ],
+      "gold_patch": "--- a/src/cronpulse/clamp.py\n+++ b/src/cronpulse/clamp.py\n@@ -12,5 +12,5 @@\n     if value < minimum:\n         return minimum\n     if value > maximum:\n-        return value\n+        return maximum\n     return value\n",
+      "ground_truth_files": [
+        "src/cronpulse/clamp.py"
+      ],
+      "ground_truth_symbols": [
+        "clamp_interval_seconds"
+      ],
+      "issue_body": "Passing an interval of 999 seconds with bounds `[10, 60]` returns 999 instead of 60, causing worker health polls to stall well past the configured ceiling.",
+      "issue_number": 205,
+      "issue_title": "Polling interval clamping enforces minimum but never caps at maximum",
+      "metadata": {
+        "package_name": "cronpulse",
+        "repro_test_file": "tests/test_repro_clamp_max.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_parser.py",
+        "tests/test_backoff.py",
+        "tests/test_windows.py",
+        "tests/test_tz_and_clamp.py"
+      ],
+      "repo_slug": "repomedic-evals/cronpulse",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_clamp_max.py\n@@ -0,0 +1,5 @@\n+from cronpulse.clamp import clamp_interval_seconds\n+\n+\n+def test_clamp_caps_at_maximum() -> None:\n+    assert clamp_interval_seconds(999, 10, 60) == 60\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "cronpulse-tz-offset-sign",
+      "category": "logic",
+      "commit_sha": "252c0aec277adf35b9a77d16f49c3ddcdefd3b5a",
+      "fail_to_pass_tests": [
+        "tests/test_repro_tz_sign.py"
+      ],
+      "gold_patch": "--- a/src/cronpulse/tz.py\n+++ b/src/cronpulse/tz.py\n@@ -8,7 +8,7 @@\n def shift_to_utc_offset(dt: datetime, offset_minutes: int) -> datetime:\n     \"\"\"Convert an aware datetime to a fixed UTC offset.\"\"\"\n     base = dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)\n-    target_tz = timezone(timedelta(minutes=-offset_minutes))\n+    target_tz = timezone(timedelta(minutes=offset_minutes))\n     return base.astimezone(target_tz)\n \n \n",
+      "ground_truth_files": [
+        "src/cronpulse/tz.py"
+      ],
+      "ground_truth_symbols": [
+        "shift_to_utc_offset"
+      ],
+      "issue_body": "Converting `2026-01-01T12:00:00Z` to UTC+02:00 (`offset_minutes=120`) produces `10:00+02:00` / wrong offset sign `-02:00` instead of `14:00+02:00`.",
+      "issue_number": 206,
+      "issue_title": "Fixed timezone offset conversion shifts timestamps in the wrong direction",
+      "metadata": {
+        "package_name": "cronpulse",
+        "repro_test_file": "tests/test_repro_tz_sign.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_parser.py",
+        "tests/test_backoff.py",
+        "tests/test_windows.py",
+        "tests/test_tz_and_clamp.py"
+      ],
+      "repo_slug": "repomedic-evals/cronpulse",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_tz_sign.py\n@@ -0,0 +1,7 @@\n+from datetime import UTC, datetime\n+from cronpulse.tz import shift_to_utc_offset\n+\n+\n+def test_positive_offset_moves_hour_forward() -> None:\n+    shifted = shift_to_utc_offset(datetime(2026, 1, 1, 12, 0, tzinfo=UTC), 120)\n+    assert shifted.hour == 14\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "textkit-slug-keeps-trailing-hyphen",
+      "category": "string",
+      "commit_sha": "b2e66d11228f4fd86899e87639c2f5f90c133539",
+      "fail_to_pass_tests": [
+        "tests/test_repro_slug_trim.py"
+      ],
+      "gold_patch": "--- a/src/textkit/slugs.py\n+++ b/src/textkit/slugs.py\n@@ -11,4 +11,4 @@\n     \"\"\"Convert arbitrary title text into a lowercase hyphenated slug.\"\"\"\n     lowered = title.strip().lower()\n     collapsed = _NON_ALNUM.sub(\"-\", lowered)\n-    return collapsed\n+    return collapsed.strip(\"-\")\n",
+      "ground_truth_files": [
+        "src/textkit/slugs.py"
+      ],
+      "ground_truth_symbols": [
+        "slugify_title"
+      ],
+      "issue_body": "Titles ending in punctuation like `\"Hello World!\"` produce `\"hello-world-\"` instead of `\"hello-world\"`.",
+      "issue_number": 301,
+      "issue_title": "Generated URL slugs keep leading and trailing hyphens from punctuation",
+      "metadata": {
+        "package_name": "textkit",
+        "repro_test_file": "tests/test_repro_slug_trim.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_slugs.py",
+        "tests/test_truncate.py",
+        "tests/test_templates_csv.py",
+        "tests/test_markdown_tokens.py"
+      ],
+      "repo_slug": "repomedic-evals/textkit",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_slug_trim.py\n@@ -0,0 +1,5 @@\n+from textkit.slugs import slugify_title\n+\n+\n+def test_slug_trims_outer_hyphens() -> None:\n+    assert slugify_title(\"  Hello World!  \") == \"hello-world\"\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "textkit-truncate-exceeds-limit",
+      "category": "off_by_one",
+      "commit_sha": "4ed6579ce9070a311252d2dee242bb4f8f976cc9",
+      "fail_to_pass_tests": [
+        "tests/test_repro_truncate_len.py"
+      ],
+      "gold_patch": "--- a/src/textkit/truncate.py\n+++ b/src/textkit/truncate.py\n@@ -13,7 +13,7 @@\n         return text\n     if max_chars <= len(ellipsis):\n         return ellipsis[:max_chars]\n-    budget = max_chars\n+    budget = max_chars - len(ellipsis)\n     prefix = text[:budget]\n     if text[budget : budget + 1] == \" \" or \" \" not in prefix:\n         return prefix.rstrip() + ellipsis\n",
+      "ground_truth_files": [
+        "src/textkit/truncate.py"
+      ],
+      "ground_truth_symbols": [
+        "truncate_words"
+      ],
+      "issue_body": "Truncating `\"alpha beta gamma\"` with `max_chars=12` and default `\"...\"` returns a string longer than 12 characters because the ellipsis width is not subtracted from the budget.",
+      "issue_number": 302,
+      "issue_title": "Truncated preview text exceeds max_chars by the length of the ellipsis",
+      "metadata": {
+        "package_name": "textkit",
+        "repro_test_file": "tests/test_repro_truncate_len.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_slugs.py",
+        "tests/test_truncate.py",
+        "tests/test_templates_csv.py",
+        "tests/test_markdown_tokens.py"
+      ],
+      "repo_slug": "repomedic-evals/textkit",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_truncate_len.py\n@@ -0,0 +1,7 @@\n+from textkit.truncate import truncate_words\n+\n+\n+def test_truncated_length_respects_max_chars() -> None:\n+    out = truncate_words(\"alpha beta gamma\", 12)\n+    assert len(out) <= 12\n+    assert out.endswith(\"...\")\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "textkit-template-missing-key-silent",
+      "category": "error_handling",
+      "commit_sha": "0767449ff8f7bdf2bc17e09b1e358c404ac3661d",
+      "fail_to_pass_tests": [
+        "tests/test_repro_template_missing.py"
+      ],
+      "gold_patch": "--- a/src/textkit/templates.py\n+++ b/src/textkit/templates.py\n@@ -15,7 +15,7 @@\n     def _replace(match: re.Match[str]) -> str:\n         key = match.group(1)\n         if key not in context:\n-            return \"\"\n+            raise TextFormatError(f\"missing template variable: {key}\")\n         return str(context[key])\n \n     return _TOKEN_RE.sub(_replace, template)\n",
+      "ground_truth_files": [
+        "src/textkit/templates.py"
+      ],
+      "ground_truth_symbols": [
+        "render_template"
+      ],
+      "issue_body": "When a notification template references `{{username}}` but the context omits it, rendering silently emits an empty slot instead of raising `TextFormatError`.",
+      "issue_number": 303,
+      "issue_title": "Missing template variables silently render empty strings instead of raising",
+      "metadata": {
+        "package_name": "textkit",
+        "repro_test_file": "tests/test_repro_template_missing.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_slugs.py",
+        "tests/test_truncate.py",
+        "tests/test_templates_csv.py",
+        "tests/test_markdown_tokens.py"
+      ],
+      "repo_slug": "repomedic-evals/textkit",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_template_missing.py\n@@ -0,0 +1,8 @@\n+import pytest\n+from textkit.errors import TextFormatError\n+from textkit.templates import render_template\n+\n+\n+def test_missing_key_raises() -> None:\n+    with pytest.raises(TextFormatError):\n+        render_template(\"hello {{username}}\", {})\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "textkit-csv-inner-quote-escape",
+      "category": "escaping",
+      "commit_sha": "f353940c65ad249ffbca00a69d87524ba90cea0a",
+      "fail_to_pass_tests": [
+        "tests/test_repro_csv_quotes.py"
+      ],
+      "gold_patch": "--- a/src/textkit/csv_rows.py\n+++ b/src/textkit/csv_rows.py\n@@ -11,7 +11,7 @@\n     for raw in values:\n         text = str(raw)\n         if any(ch in text for ch in (\",\", '\"', \"\\n\", \"\\r\")):\n-            escaped = text\n+            escaped = text.replace('\"', '\"\"')\n             encoded.append(f'\"{escaped}\"')\n         else:\n             encoded.append(text)\n",
+      "ground_truth_files": [
+        "src/textkit/csv_rows.py"
+      ],
+      "ground_truth_symbols": [
+        "format_csv_row"
+      ],
+      "issue_body": "Exporting `[\"say \\\"hi\\\"\", \"ok\"]` emits invalid CSV `\"say \"hi\"\",ok` rather than RFC-4180 compliant `\"say \"\"hi\"\"\",ok`.",
+      "issue_number": 304,
+      "issue_title": "CSV cells containing double quotes are wrapped without doubling quotes",
+      "metadata": {
+        "package_name": "textkit",
+        "repro_test_file": "tests/test_repro_csv_quotes.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_slugs.py",
+        "tests/test_truncate.py",
+        "tests/test_templates_csv.py",
+        "tests/test_markdown_tokens.py"
+      ],
+      "repo_slug": "repomedic-evals/textkit",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_csv_quotes.py\n@@ -0,0 +1,5 @@\n+from textkit.csv_rows import format_csv_row\n+\n+\n+def test_doubles_embedded_quotes() -> None:\n+    assert format_csv_row(['say \"hi\"', \"ok\"]) == '\"say \"\"hi\"\"\",ok'\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "textkit-markdown-code-fence-heading",
+      "category": "parsing",
+      "commit_sha": "21b9d36d8c141ed77d83a010fc9d0bc7ed08b9c8",
+      "fail_to_pass_tests": [
+        "tests/test_repro_md_fence.py"
+      ],
+      "gold_patch": "--- a/src/textkit/markdown.py\n+++ b/src/textkit/markdown.py\n@@ -16,7 +16,7 @@\n             in_fence = not in_fence\n             continue\n         if in_fence:\n-            pass\n+            continue\n         match = _HEADING_RE.match(line)\n         if match:\n             headings.append((len(match.group(1)), match.group(2).strip()))\n",
+      "ground_truth_files": [
+        "src/textkit/markdown.py"
+      ],
+      "ground_truth_symbols": [
+        "extract_headings"
+      ],
+      "issue_body": "When extracting a table of contents from documentation containing Python code fences, `# a comment` lines inside triple backticks show up as level-1 headings.",
+      "issue_number": 305,
+      "issue_title": "Comment lines inside fenced code blocks are extracted as Markdown headings",
+      "metadata": {
+        "package_name": "textkit",
+        "repro_test_file": "tests/test_repro_md_fence.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_slugs.py",
+        "tests/test_truncate.py",
+        "tests/test_templates_csv.py",
+        "tests/test_markdown_tokens.py"
+      ],
+      "repo_slug": "repomedic-evals/textkit",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_md_fence.py\n@@ -0,0 +1,6 @@\n+from textkit.markdown import extract_headings\n+\n+\n+def test_ignores_comments_in_code_fence() -> None:\n+    doc = \"# Real\\n```python\\n# not a heading\\n```\\n## Second\"\n+    assert extract_headings(doc) == [(1, \"Real\"), (2, \"Second\")]\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "textkit-tokenizer-duplicates",
+      "category": "logic",
+      "commit_sha": "1d603b385bb74101db84c6c6c297cf3f4c207f1d",
+      "fail_to_pass_tests": [
+        "tests/test_repro_tok_dedup.py"
+      ],
+      "gold_patch": "--- a/src/textkit/tokenizer.py\n+++ b/src/textkit/tokenizer.py\n@@ -14,7 +14,7 @@\n     tokens: list[str] = []\n     for match in _WORD_RE.finditer(query.lower()):\n         tok = match.group(0)\n-        if tok in _STOPWORDS:\n+        if tok in _STOPWORDS or tok in seen:\n             continue\n         seen.add(tok)\n         tokens.append(tok)\n",
+      "ground_truth_files": [
+        "src/textkit/tokenizer.py"
+      ],
+      "ground_truth_symbols": [
+        "tokenize_search_terms"
+      ],
+      "issue_body": "Tokenizing `\"cache invalidation cache\"` returns `[\"cache\", \"invalidation\", \"cache\"]` instead of deduplicating repeated words while keeping first-seen order.",
+      "issue_number": 306,
+      "issue_title": "Search tokenizer keeps duplicate terms despite docstring contract",
+      "metadata": {
+        "package_name": "textkit",
+        "repro_test_file": "tests/test_repro_tok_dedup.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_slugs.py",
+        "tests/test_truncate.py",
+        "tests/test_templates_csv.py",
+        "tests/test_markdown_tokens.py"
+      ],
+      "repo_slug": "repomedic-evals/textkit",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_tok_dedup.py\n@@ -0,0 +1,7 @@\n+from textkit.tokenizer import tokenize_search_terms\n+\n+\n+def test_deduplicates_preserving_order() -> None:\n+    assert tokenize_search_terms(\"cache invalidation cache\") == [\n+        \"cache\", \"invalidation\"\n+    ]\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "pathguard-reject-parent-escape",
+      "category": "security",
+      "commit_sha": "37209db5b3d9ee5676f8e83fd58f5af51d97251a",
+      "fail_to_pass_tests": [
+        "tests/test_repro_path_escape.py"
+      ],
+      "gold_patch": "--- a/src/pathguard/normalize.py\n+++ b/src/pathguard/normalize.py\n@@ -15,6 +15,6 @@\n     if cleaned.startswith(\"/\"):\n         raise PathGuardError(\"absolute paths are rejected\")\n     norm = posixpath.normpath(cleaned)\n-    if norm in (\"..\", \".\"):\n+    if norm in (\"..\", \".\") or norm.startswith(\"../\"):\n         raise PathGuardError(\"path traversal rejected\")\n     return norm\n",
+      "ground_truth_files": [
+        "src/pathguard/normalize.py"
+      ],
+      "ground_truth_symbols": [
+        "normalize_rel_path"
+      ],
+      "issue_body": "Calling the normalizer with `\"../etc/passwd\"` returns `\"../etc/passwd\"` instead of raising `PathGuardError`. Only bare `\"..\"` is currently blocked.",
+      "issue_number": 401,
+      "issue_title": "Relative path normalizer allows ../ traversal escapes",
+      "metadata": {
+        "package_name": "pathguard",
+        "repro_test_file": "tests/test_repro_path_escape.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_normalize.py",
+        "tests/test_globs.py",
+        "tests/test_urls_mime.py",
+        "tests/test_checksum_headers.py"
+      ],
+      "repo_slug": "repomedic-evals/pathguard",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_path_escape.py\n@@ -0,0 +1,8 @@\n+import pytest\n+from pathguard.errors import PathGuardError\n+from pathguard.normalize import normalize_rel_path\n+\n+\n+def test_blocks_parent_traversal() -> None:\n+    with pytest.raises(PathGuardError):\n+        normalize_rel_path(\"../etc/passwd\")\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "pathguard-glob-case-sensitive",
+      "category": "security",
+      "commit_sha": "de46a88b264938764d7dc0a53d02637cfc971547",
+      "fail_to_pass_tests": [
+        "tests/test_repro_glob_case.py"
+      ],
+      "gold_patch": "--- a/src/pathguard/globs.py\n+++ b/src/pathguard/globs.py\n@@ -7,7 +7,7 @@\n \n def matches_protected_glob(path: str, patterns: tuple[str, ...]) -> bool:\n     \"\"\"Return True if normalized path matches any glob case-insensitively.\"\"\"\n-    norm = path.replace(\"\\\\\", \"/\").lstrip(\"./\")\n+    norm = path.replace(\"\\\\\", \"/\").lstrip(\"./\").lower()\n     for raw_pat in patterns:\n         pat = raw_pat.replace(\"\\\\\", \"/\").lstrip(\"./\").lower()\n         if pat.endswith(\"/\"):\n",
+      "ground_truth_files": [
+        "src/pathguard/globs.py"
+      ],
+      "ground_truth_symbols": [
+        "matches_protected_glob"
+      ],
+      "issue_body": "A rule for `\".github/workflows/\"` fails to match `\".GitHub/Workflows/CI.yml\"` because the candidate path is not lowercased before comparison.",
+      "issue_number": 402,
+      "issue_title": "Protected glob check misses uppercase filenames on case-insensitive rules",
+      "metadata": {
+        "package_name": "pathguard",
+        "repro_test_file": "tests/test_repro_glob_case.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_normalize.py",
+        "tests/test_globs.py",
+        "tests/test_urls_mime.py",
+        "tests/test_checksum_headers.py"
+      ],
+      "repo_slug": "repomedic-evals/pathguard",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_glob_case.py\n@@ -0,0 +1,5 @@\n+from pathguard.globs import matches_protected_glob\n+\n+\n+def test_glob_case_insensitive() -> None:\n+    assert matches_protected_glob(\".GitHub/Workflows/CI.yml\", (\".github/workflows/\",)) is True\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "pathguard-query-drops-empty-values",
+      "category": "parsing",
+      "commit_sha": "087c3718c688b0fc1c3582bbfd150e6dbde1e031",
+      "fail_to_pass_tests": [
+        "tests/test_repro_query_empty.py"
+      ],
+      "gold_patch": "--- a/src/pathguard/querystring.py\n+++ b/src/pathguard/querystring.py\n@@ -12,7 +12,7 @@\n         return {}\n     params: dict[str, list[str]] = {}\n     for pair in stripped.split(\"&\"):\n-        if not sep or not val:\n+        if not pair:\n             continue\n         key, sep, val = pair.partition(\"=\")\n         k = unquote_plus(key)\n",
+      "ground_truth_files": [
+        "src/pathguard/querystring.py"
+      ],
+      "ground_truth_symbols": [
+        "parse_query_params"
+      ],
+      "issue_body": "Parsing `\"debug&mode=\"` returns `{}` because entries without a non-empty value are skipped. Both keys should remain present with `[\"\"]`.",
+      "issue_number": 403,
+      "issue_title": "Query parser silently drops keys with empty or bare flag values",
+      "metadata": {
+        "package_name": "pathguard",
+        "repro_test_file": "tests/test_repro_query_empty.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_normalize.py",
+        "tests/test_globs.py",
+        "tests/test_urls_mime.py",
+        "tests/test_checksum_headers.py"
+      ],
+      "repo_slug": "repomedic-evals/pathguard",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_query_empty.py\n@@ -0,0 +1,5 @@\n+from pathguard.querystring import parse_query_params\n+\n+\n+def test_preserves_empty_and_flag_params() -> None:\n+    assert parse_query_params(\"debug&mode=\") == {\"debug\": [\"\"], \"mode\": [\"\"]}\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "pathguard-mime-tar-gz",
+      "category": "parsing",
+      "commit_sha": "ab70856738ee90c43d6f056ce59ea085c7de06e6",
+      "fail_to_pass_tests": [
+        "tests/test_repro_mime_targz.py"
+      ],
+      "gold_patch": "--- a/src/pathguard/mime.py\n+++ b/src/pathguard/mime.py\n@@ -17,7 +17,7 @@\n def detect_mime_type(filename: str) -> str:\n     \"\"\"Return MIME type matching filename suffix (supporting compound .tar.gz).\"\"\"\n     lower = filename.strip().lower()\n-    if lower.endswith(\".tgz\"):\n+    if lower.endswith(\".tar.gz\"):\n         return _MIME_MAP[\".tar.gz\"]\n     ext = PurePosixPath(lower).suffix\n     return _MIME_MAP.get(ext, \"application/octet-stream\")\n",
+      "ground_truth_files": [
+        "src/pathguard/mime.py"
+      ],
+      "ground_truth_symbols": [
+        "detect_mime_type"
+      ],
+      "issue_body": "MIME detection returns `\"application/octet-stream\"` for `\"bundle.tar.gz\"` instead of `\"application/gzip\"` because only the final `.gz` suffix is inspected.",
+      "issue_number": 404,
+      "issue_title": "Compound .tar.gz archives fall back to application/octet-stream",
+      "metadata": {
+        "package_name": "pathguard",
+        "repro_test_file": "tests/test_repro_mime_targz.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_normalize.py",
+        "tests/test_globs.py",
+        "tests/test_urls_mime.py",
+        "tests/test_checksum_headers.py"
+      ],
+      "repo_slug": "repomedic-evals/pathguard",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_mime_targz.py\n@@ -0,0 +1,5 @@\n+from pathguard.mime import detect_mime_type\n+\n+\n+def test_tar_gz_mime() -> None:\n+    assert detect_mime_type(\"bundle.tar.gz\") == \"application/gzip\"\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "pathguard-url-double-slash",
+      "category": "string",
+      "commit_sha": "5014bf0608c976043d4bfa41d93223f33c1b6f6a",
+      "fail_to_pass_tests": [
+        "tests/test_repro_url_slash.py"
+      ],
+      "gold_patch": "--- a/src/pathguard/urls.py\n+++ b/src/pathguard/urls.py\n@@ -8,7 +8,7 @@\n def join_url_path(base_url: str, segment: str) -> str:\n     \"\"\"Join a base HTTP(S) URL with a relative segment without double slashes.\"\"\"\n     clean_base = base_url.strip().rstrip(\"/\")\n-    clean_seg = segment.strip()\n+    clean_seg = segment.strip().lstrip(\"/\")\n     if \"://\" not in clean_base:\n         raise PathGuardError(\"base_url must include scheme\")\n     if not clean_seg:\n",
+      "ground_truth_files": [
+        "src/pathguard/urls.py"
+      ],
+      "ground_truth_symbols": [
+        "join_url_path"
+      ],
+      "issue_body": "Joining `\"https://api.example.com/\"` with `\"/v1/runs\"` produces `\"https://api.example.com//v1/runs\"` instead of a single slash.",
+      "issue_number": 405,
+      "issue_title": "URL path joining leaves double slashes when segment starts with /",
+      "metadata": {
+        "package_name": "pathguard",
+        "repro_test_file": "tests/test_repro_url_slash.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_normalize.py",
+        "tests/test_globs.py",
+        "tests/test_urls_mime.py",
+        "tests/test_checksum_headers.py"
+      ],
+      "repo_slug": "repomedic-evals/pathguard",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_url_slash.py\n@@ -0,0 +1,5 @@\n+from pathguard.urls import join_url_path\n+\n+\n+def test_leading_slash_collapsed() -> None:\n+    assert join_url_path(\"https://api.example.com/\", \"/v1/runs\") == \"https://api.example.com/v1/runs\"\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "pathguard-checksum-uppercase",
+      "category": "logic",
+      "commit_sha": "cc294fbf15110b9e6651c7667498016d34f1804b",
+      "fail_to_pass_tests": [
+        "tests/test_repro_checksum_upper.py"
+      ],
+      "gold_patch": "--- a/src/pathguard/checksum.py\n+++ b/src/pathguard/checksum.py\n@@ -9,7 +9,7 @@\n def verify_sha256_hex(data: bytes, expected_hex: str) -> bool:\n     \"\"\"Constant-time case-insensitive verification of a SHA-256 digest.\"\"\"\n     actual = hashlib.sha256(data).hexdigest()\n-    return hmac.compare_digest(actual, expected_hex.strip())\n+    return hmac.compare_digest(actual, expected_hex.strip().lower())\n \n \n def compute_manifest_line(path: str, data: bytes) -> str:\n",
+      "ground_truth_files": [
+        "src/pathguard/checksum.py"
+      ],
+      "ground_truth_symbols": [
+        "verify_sha256_hex"
+      ],
+      "issue_body": "Manifest files generated by external tools emit uppercase SHA-256 digests, which fail verification even though the bytes match.",
+      "issue_number": 406,
+      "issue_title": "SHA-256 verification fails on valid uppercase hex digests",
+      "metadata": {
+        "package_name": "pathguard",
+        "repro_test_file": "tests/test_repro_checksum_upper.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_normalize.py",
+        "tests/test_globs.py",
+        "tests/test_urls_mime.py",
+        "tests/test_checksum_headers.py"
+      ],
+      "repo_slug": "repomedic-evals/pathguard",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_checksum_upper.py\n@@ -0,0 +1,7 @@\n+import hashlib\n+from pathguard.checksum import verify_sha256_hex\n+\n+\n+def test_uppercase_digest_accepted() -> None:\n+    expected = hashlib.sha256(b\"payload\").hexdigest().upper()\n+    assert verify_sha256_hex(b\"payload\", expected) is True\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "cartengine-reserve-ignores-reserved",
+      "category": "logic",
+      "commit_sha": "4de40a92975236f523ef2335295386fefbac7327",
+      "fail_to_pass_tests": [
+        "tests/test_repro_oversell.py"
+      ],
+      "gold_patch": "--- a/src/cartengine/inventory.py\n+++ b/src/cartengine/inventory.py\n@@ -9,7 +9,7 @@\n     \"\"\"Reserve requested units if available - reserved >= requested; return new reserved.\"\"\"\n     if available < 0 or reserved < 0 or requested <= 0:\n         raise CartError(\"invalid stock quantities\")\n-    free = available\n+    free = available - reserved\n     if requested > free:\n         raise CartError(\"insufficient stock\")\n     return reserved + requested\n",
+      "ground_truth_files": [
+        "src/cartengine/inventory.py"
+      ],
+      "ground_truth_symbols": [
+        "reserve_stock"
+      ],
+      "issue_body": "With 10 units in stock and 7 already reserved, requesting 5 more succeeds and pushes reserved stock to 12. Only unreserved units should be allocatable.",
+      "issue_number": 501,
+      "issue_title": "Stock reservation allows overselling already-reserved inventory",
+      "metadata": {
+        "package_name": "cartengine",
+        "repro_test_file": "tests/test_repro_oversell.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_inventory.py",
+        "tests/test_pricing.py",
+        "tests/test_shipping_taxes.py",
+        "tests/test_bundles_catalog.py"
+      ],
+      "repo_slug": "repomedic-evals/cartengine",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_oversell.py\n@@ -0,0 +1,8 @@\n+import pytest\n+from cartengine.errors import CartError\n+from cartengine.inventory import reserve_stock\n+\n+\n+def test_cannot_oversell_reserved_stock() -> None:\n+    with pytest.raises(CartError):\n+        reserve_stock(10, 7, 5)\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "cartengine-tier-selects-lowest",
+      "category": "logic",
+      "commit_sha": "da4215f4e13fcba0885abce324ace9509e9d55ff",
+      "fail_to_pass_tests": [
+        "tests/test_repro_bulk_tier.py"
+      ],
+      "gold_patch": "--- a/src/cartengine/pricing.py\n+++ b/src/cartengine/pricing.py\n@@ -15,4 +15,4 @@\n     eligible = [(min_q, price) for min_q, price in tiers if min_q <= quantity]\n     if not eligible:\n         raise CartError(\"no matching pricing tier\")\n-    return min(eligible, key=lambda pair: pair[0])[1]\n+    return max(eligible, key=lambda pair: pair[0])[1]\n",
+      "ground_truth_files": [
+        "src/cartengine/pricing.py"
+      ],
+      "ground_truth_symbols": [
+        "select_tier_price"
+      ],
+      "issue_body": "Ordering 12 units with tiers `[(1, 10.00), (10, 8.00)]` charges $10.00 per unit instead of $8.00 because the smallest threshold is selected instead of the largest qualifying threshold.",
+      "issue_number": 502,
+      "issue_title": "Bulk orders receive the entry-tier price instead of the highest qualifying tier",
+      "metadata": {
+        "package_name": "cartengine",
+        "repro_test_file": "tests/test_repro_bulk_tier.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_inventory.py",
+        "tests/test_pricing.py",
+        "tests/test_shipping_taxes.py",
+        "tests/test_bundles_catalog.py"
+      ],
+      "repo_slug": "repomedic-evals/cartengine",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_bulk_tier.py\n@@ -0,0 +1,7 @@\n+from decimal import Decimal\n+from cartengine.pricing import select_tier_price\n+\n+\n+def test_selects_highest_qualifying_tier() -> None:\n+    tiers = [(1, Decimal(\"10.00\")), (10, Decimal(\"8.00\"))]\n+    assert select_tier_price(12, tiers) == Decimal(\"8.00\")\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "cartengine-promo-exceeds-100",
+      "category": "boundary",
+      "commit_sha": "4c6c782dae57df8bc66017ca7d47a1e1f3067093",
+      "fail_to_pass_tests": [
+        "tests/test_repro_promo_cap.py"
+      ],
+      "gold_patch": "--- a/src/cartengine/promos.py\n+++ b/src/cartengine/promos.py\n@@ -15,4 +15,4 @@\n     best_single = max(p.percent_off for p in promos)\n     stackable_sum = sum((p.percent_off for p in promos if p.stackable), Decimal(\"0\"))\n     combined = max(best_single, stackable_sum)\n-    return combined\n+    return min(Decimal(\"100\"), combined)\n",
+      "ground_truth_files": [
+        "src/cartengine/promos.py"
+      ],
+      "ground_truth_symbols": [
+        "compute_effective_discount_percent"
+      ],
+      "issue_body": "Applying two stackable 60% codes yields an effective discount of 120% rather than clamping at 100%.",
+      "issue_number": 503,
+      "issue_title": "Stackable promo codes can combine above 100 percent discount",
+      "metadata": {
+        "package_name": "cartengine",
+        "repro_test_file": "tests/test_repro_promo_cap.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_inventory.py",
+        "tests/test_pricing.py",
+        "tests/test_shipping_taxes.py",
+        "tests/test_bundles_catalog.py"
+      ],
+      "repo_slug": "repomedic-evals/cartengine",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_promo_cap.py\n@@ -0,0 +1,8 @@\n+from decimal import Decimal\n+from cartengine.models import PromoCode\n+from cartengine.promos import compute_effective_discount_percent\n+\n+\n+def test_stackable_discount_capped_at_100() -> None:\n+    promos = [PromoCode(\"A\", Decimal(\"60\"), True), PromoCode(\"B\", Decimal(\"60\"), True)]\n+    assert compute_effective_discount_percent(promos) == Decimal(\"100\")\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "cartengine-shipping-ignores-qty",
+      "category": "logic",
+      "commit_sha": "d09a2378b219f33c3645acf868f1432f1cc66244",
+      "fail_to_pass_tests": [
+        "tests/test_repro_ship_weight.py"
+      ],
+      "gold_patch": "--- a/src/cartengine/shipping.py\n+++ b/src/cartengine/shipping.py\n@@ -10,7 +10,7 @@\n \n def total_shipping_weight_grams(items: Sequence[CartItem]) -> int:\n     \"\"\"Return sum of weight_grams * quantity across all cart items.\"\"\"\n-    return sum(item.weight_grams for item in items)\n+    return sum(item.weight_grams * item.quantity for item in items)\n \n \n def shipping_cost_for_weight(grams: int) -> Decimal:\n",
+      "ground_truth_files": [
+        "src/cartengine/shipping.py"
+      ],
+      "ground_truth_symbols": [
+        "total_shipping_weight_grams"
+      ],
+      "issue_body": "A cart with 4 identical 300g items computes total weight as 300g instead of 1200g, undercharging parcel shipping.",
+      "issue_number": 504,
+      "issue_title": "Shipping weight calculation ignores item quantity",
+      "metadata": {
+        "package_name": "cartengine",
+        "repro_test_file": "tests/test_repro_ship_weight.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_inventory.py",
+        "tests/test_pricing.py",
+        "tests/test_shipping_taxes.py",
+        "tests/test_bundles_catalog.py"
+      ],
+      "repo_slug": "repomedic-evals/cartengine",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_ship_weight.py\n@@ -0,0 +1,8 @@\n+from decimal import Decimal\n+from cartengine.models import CartItem\n+from cartengine.shipping import total_shipping_weight_grams\n+\n+\n+def test_weight_multiplies_by_quantity() -> None:\n+    items = [CartItem(\"BOOK\", 4, Decimal(\"10.00\"), weight_grams=300)]\n+    assert total_shipping_weight_grams(items) == 1200\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "cartengine-tax-exemption-inverted",
+      "category": "logic",
+      "commit_sha": "123fda7a4685d7980e50e1e981ae1af7f2f69936",
+      "fail_to_pass_tests": [
+        "tests/test_repro_cart_tax.py"
+      ],
+      "gold_patch": "--- a/src/cartengine/taxes.py\n+++ b/src/cartengine/taxes.py\n@@ -14,6 +14,6 @@\n     \"\"\"Calculate tax solely on non-exempt items rounded half-up to cents.\"\"\"\n     taxable = Decimal(\"0.00\")\n     for item in items:\n-        if item.tax_exempt:\n+        if not item.tax_exempt:\n             taxable += item.unit_price * item.quantity\n     return (taxable * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)\n",
+      "ground_truth_files": [
+        "src/cartengine/taxes.py"
+      ],
+      "ground_truth_symbols": [
+        "compute_cart_tax"
+      ],
+      "issue_body": "Tax-exempt groceries are being taxed while normal taxable items show $0.00 tax. The exemption predicate appears inverted.",
+      "issue_number": 505,
+      "issue_title": "Cart tax calculation charges exempt items and skips taxable ones",
+      "metadata": {
+        "package_name": "cartengine",
+        "repro_test_file": "tests/test_repro_cart_tax.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_inventory.py",
+        "tests/test_pricing.py",
+        "tests/test_shipping_taxes.py",
+        "tests/test_bundles_catalog.py"
+      ],
+      "repo_slug": "repomedic-evals/cartengine",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_cart_tax.py\n@@ -0,0 +1,11 @@\n+from decimal import Decimal\n+from cartengine.models import CartItem\n+from cartengine.taxes import compute_cart_tax\n+\n+\n+def test_tax_only_non_exempt() -> None:\n+    items = [\n+        CartItem(\"BOOK\", 1, Decimal(\"20.00\"), tax_exempt=False),\n+        CartItem(\"MILK\", 1, Decimal(\"10.00\"), tax_exempt=True),\n+    ]\n+    assert compute_cart_tax(items, Decimal(\"0.10\")) == Decimal(\"2.00\")\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "cartengine-bundle-loses-remainder-cents",
+      "category": "arithmetic",
+      "commit_sha": "0862bfa1aa985c8de114381459bde083cb0422b6",
+      "fail_to_pass_tests": [
+        "tests/test_repro_bundle_cents.py"
+      ],
+      "gold_patch": "--- a/src/cartengine/bundles.py\n+++ b/src/cartengine/bundles.py\n@@ -17,6 +17,6 @@\n     remainder_cents = int(((total - base * parts) * 100).to_integral_value())\n     shares: list[Decimal] = []\n     for idx in range(parts):\n-        extra = Decimal(\"0.00\")\n+        extra = CENT if idx < remainder_cents else Decimal(\"0.00\")\n         shares.append(base + extra)\n     return shares\n",
+      "ground_truth_files": [
+        "src/cartengine/bundles.py"
+      ],
+      "ground_truth_symbols": [
+        "split_bundle_price"
+      ],
+      "issue_body": "Allocating `Decimal('10.00')` into 3 shares returns three `3.33` entries summing to `9.99`. The leftover cent should be assigned to the first share (`3.34, 3.33, 3.33`).",
+      "issue_number": 506,
+      "issue_title": "Splitting a $10.00 bundle across 3 items drops a penny",
+      "metadata": {
+        "package_name": "cartengine",
+        "repro_test_file": "tests/test_repro_bundle_cents.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_inventory.py",
+        "tests/test_pricing.py",
+        "tests/test_shipping_taxes.py",
+        "tests/test_bundles_catalog.py"
+      ],
+      "repo_slug": "repomedic-evals/cartengine",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_bundle_cents.py\n@@ -0,0 +1,8 @@\n+from decimal import Decimal\n+from cartengine.bundles import split_bundle_price\n+\n+\n+def test_bundle_preserves_total() -> None:\n+    shares = split_bundle_price(Decimal(\"10.00\"), 3)\n+    assert shares == [Decimal(\"3.34\"), Decimal(\"3.33\"), Decimal(\"3.33\")]\n+    assert sum(shares) == Decimal(\"10.00\")\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "statdesk-rolling-drops-last-window",
+      "category": "off_by_one",
+      "commit_sha": "7eac1b653e3e0785fb387b5ed1866af8d4db2978",
+      "fail_to_pass_tests": [
+        "tests/test_repro_rolling_end.py"
+      ],
+      "gold_patch": "--- a/src/statdesk/averages.py\n+++ b/src/statdesk/averages.py\n@@ -14,7 +14,7 @@\n     if window > len(values):\n         return []\n     result: list[float] = []\n-    for idx in range(window, len(values)):\n+    for idx in range(window, len(values) + 1):\n         slice_vals = values[idx - window : idx]\n         result.append(sum(slice_vals) / window)\n     return result\n",
+      "ground_truth_files": [
+        "src/statdesk/averages.py"
+      ],
+      "ground_truth_symbols": [
+        "rolling_average"
+      ],
+      "issue_body": "For `[1, 2, 3, 4]` with `window=2`, the output is `[1.5, 2.5]` instead of `[1.5, 2.5, 3.5]`. The loop stops one element early.",
+      "issue_number": 601,
+      "issue_title": "Trailing moving average omits the final window",
+      "metadata": {
+        "package_name": "statdesk",
+        "repro_test_file": "tests/test_repro_rolling_end.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_averages.py",
+        "tests/test_percentiles.py",
+        "tests/test_outliers_histogram.py",
+        "tests/test_streaks_summary.py"
+      ],
+      "repo_slug": "repomedic-evals/statdesk",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_rolling_end.py\n@@ -0,0 +1,5 @@\n+from statdesk.averages import rolling_average\n+\n+\n+def test_includes_final_window() -> None:\n+    assert rolling_average([1.0, 2.0, 3.0, 4.0], 2) == [1.5, 2.5, 3.5]\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "statdesk-weighted-mean-divides-by-len",
+      "category": "arithmetic",
+      "commit_sha": "5bfd2a6bee4a280307e09a8216d0415d1f61ad5d",
+      "fail_to_pass_tests": [
+        "tests/test_repro_weighted_mean.py"
+      ],
+      "gold_patch": "--- a/src/statdesk/averages.py\n+++ b/src/statdesk/averages.py\n@@ -27,4 +27,4 @@\n     total_weight = sum(weights)\n     if total_weight <= 0:\n         raise MetricError(\"total weight must be positive\")\n-    return sum(v * w for v, w in zip(values, weights, strict=True)) / len(values)\n+    return sum(v * w for v, w in zip(values, weights, strict=True)) / total_weight\n",
+      "ground_truth_files": [
+        "src/statdesk/averages.py"
+      ],
+      "ground_truth_symbols": [
+        "weighted_mean"
+      ],
+      "issue_body": "Computing weighted mean of `[10, 20]` with weights `[1, 3]` returns `35.0` instead of `17.5` because the numerator is divided by `len(values)` instead of the sum of weights.",
+      "issue_number": 602,
+      "issue_title": "Weighted mean divides by item count instead of total weight",
+      "metadata": {
+        "package_name": "statdesk",
+        "repro_test_file": "tests/test_repro_weighted_mean.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_averages.py",
+        "tests/test_percentiles.py",
+        "tests/test_outliers_histogram.py",
+        "tests/test_streaks_summary.py"
+      ],
+      "repo_slug": "repomedic-evals/statdesk",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_weighted_mean.py\n@@ -0,0 +1,5 @@\n+from statdesk.averages import weighted_mean\n+\n+\n+def test_weighted_mean_normalizes_by_weight_sum() -> None:\n+    assert weighted_mean([10.0, 20.0], [1.0, 3.0]) == 17.5\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "statdesk-percentile-unsorted-input",
+      "category": "logic",
+      "commit_sha": "f9fe457f6713f6aba12436e66f441625cffb935e",
+      "fail_to_pass_tests": [
+        "tests/test_repro_percentile_unsorted.py"
+      ],
+      "gold_patch": "--- a/src/statdesk/percentiles.py\n+++ b/src/statdesk/percentiles.py\n@@ -13,7 +13,7 @@\n         raise MetricError(\"values must not be empty\")\n     if p < 0 or p > 100:\n         raise MetricError(\"percentile p must be in [0, 100]\")\n-    ordered = list(values)\n+    ordered = sorted(values)\n     if len(ordered) == 1:\n         return float(ordered[0])\n     rank = (p / 100.0) * (len(ordered) - 1)\n",
+      "ground_truth_files": [
+        "src/statdesk/percentiles.py"
+      ],
+      "ground_truth_symbols": [
+        "compute_percentile"
+      ],
+      "issue_body": "Passing `[40, 10, 30, 20]` with `p=25` returns `32.5` instead of `17.5` because the input sequence is indexed without sorting first.",
+      "issue_number": 603,
+      "issue_title": "Percentile calculation assumes caller already sorted input",
+      "metadata": {
+        "package_name": "statdesk",
+        "repro_test_file": "tests/test_repro_percentile_unsorted.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_averages.py",
+        "tests/test_percentiles.py",
+        "tests/test_outliers_histogram.py",
+        "tests/test_streaks_summary.py"
+      ],
+      "repo_slug": "repomedic-evals/statdesk",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_percentile_unsorted.py\n@@ -0,0 +1,5 @@\n+from statdesk.percentiles import compute_percentile\n+\n+\n+def test_percentile_handles_unsorted_values() -> None:\n+    assert compute_percentile([40.0, 10.0, 30.0, 20.0], 25.0) == 17.5\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "statdesk-outlier-misses-negative-spike",
+      "category": "logic",
+      "commit_sha": "5b392975f4d1434873922fff1ac97c5cdab77f11",
+      "fail_to_pass_tests": [
+        "tests/test_repro_neg_outlier.py"
+      ],
+      "gold_patch": "--- a/src/statdesk/outliers.py\n+++ b/src/statdesk/outliers.py\n@@ -15,4 +15,4 @@\n     stddev = math.sqrt(variance)\n     if stddev == 0.0:\n         return []\n-    return [idx for idx, val in enumerate(values) if (val - mean) / stddev > threshold]\n+    return [idx for idx, val in enumerate(values) if abs(val - mean) / stddev > threshold]\n",
+      "ground_truth_files": [
+        "src/statdesk/outliers.py"
+      ],
+      "ground_truth_symbols": [
+        "detect_zscore_outliers"
+      ],
+      "issue_body": "A large downward anomaly like `-100` in `[10, 10, 10, 10, 10, -100]` is never flagged because the z-score comparison drops `abs(...)`.",
+      "issue_number": 604,
+      "issue_title": "Z-score outlier detector misses extreme negative spikes",
+      "metadata": {
+        "package_name": "statdesk",
+        "repro_test_file": "tests/test_repro_neg_outlier.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_averages.py",
+        "tests/test_percentiles.py",
+        "tests/test_outliers_histogram.py",
+        "tests/test_streaks_summary.py"
+      ],
+      "repo_slug": "repomedic-evals/statdesk",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_neg_outlier.py\n@@ -0,0 +1,5 @@\n+from statdesk.outliers import detect_zscore_outliers\n+\n+\n+def test_detects_negative_outlier() -> None:\n+    assert detect_zscore_outliers([10.0, 10.0, 10.0, 10.0, 10.0, -100.0]) == [5]\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "statdesk-histogram-max-index-error",
+      "category": "boundary",
+      "commit_sha": "194f402b10aeda81434c00da6cd93826b31d5c80",
+      "fail_to_pass_tests": [
+        "tests/test_repro_hist_max.py"
+      ],
+      "gold_patch": "--- a/src/statdesk/histogram.py\n+++ b/src/statdesk/histogram.py\n@@ -22,7 +22,7 @@\n     span = hi - lo\n     for val in values:\n         idx = int(((val - lo) / span) * bins)\n-        if idx > bins:\n+        if idx >= bins:\n             idx = bins - 1\n         counts[idx] += 1\n     return counts\n",
+      "ground_truth_files": [
+        "src/statdesk/histogram.py"
+      ],
+      "ground_truth_symbols": [
+        "build_histogram"
+      ],
+      "issue_body": "Building a 4-bin histogram for `[0, 1, 2, 10]` crashes with `IndexError: list index out of range` when bucketing `10` because `idx == bins` is not clamped to `bins - 1`.",
+      "issue_number": 605,
+      "issue_title": "Histogram raises IndexError for the maximum value in the series",
+      "metadata": {
+        "package_name": "statdesk",
+        "repro_test_file": "tests/test_repro_hist_max.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_averages.py",
+        "tests/test_percentiles.py",
+        "tests/test_outliers_histogram.py",
+        "tests/test_streaks_summary.py"
+      ],
+      "repo_slug": "repomedic-evals/statdesk",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_hist_max.py\n@@ -0,0 +1,5 @@\n+from statdesk.histogram import build_histogram\n+\n+\n+def test_max_value_lands_in_last_bin() -> None:\n+    assert build_histogram([0.0, 1.0, 2.0, 10.0], 4) == [3, 0, 0, 1]\n",
+      "source": "curated"
+    },
+    {
+      "case_id": "statdesk-streak-forgets-reset",
+      "category": "logic",
+      "commit_sha": "5d1c39f2cafa20a0ee3bb1da6b9031ed65498e25",
+      "fail_to_pass_tests": [
+        "tests/test_repro_streak_reset.py"
+      ],
+      "gold_patch": "--- a/src/statdesk/streaks.py\n+++ b/src/statdesk/streaks.py\n@@ -15,5 +15,5 @@\n             if current > best:\n                 best = current\n         else:\n-            pass\n+            current = 0\n     return best\n",
+      "ground_truth_files": [
+        "src/statdesk/streaks.py"
+      ],
+      "ground_truth_symbols": [
+        "longest_passing_streak"
+      ],
+      "issue_body": "For `[True, True, False, True]`, the streak helper reports `3` instead of `2` because a `False` entry never resets the running counter.",
+      "issue_number": 606,
+      "issue_title": "Longest passing streak counts total True flags instead of consecutive runs",
+      "metadata": {
+        "package_name": "statdesk",
+        "repro_test_file": "tests/test_repro_streak_reset.py"
+      },
+      "pass_to_pass_tests": [
+        "tests/test_averages.py",
+        "tests/test_percentiles.py",
+        "tests/test_outliers_histogram.py",
+        "tests/test_streaks_summary.py"
+      ],
+      "repo_slug": "repomedic-evals/statdesk",
+      "repo_url": null,
+      "repro_test_patch": "--- /dev/null\n+++ b/tests/test_repro_streak_reset.py\n@@ -0,0 +1,5 @@\n+from statdesk.streaks import longest_passing_streak\n+\n+\n+def test_false_resets_streak() -> None:\n+    assert longest_passing_streak([True, True, False, True]) == 2\n",
+      "source": "curated"
+    }
+  ],
+  "dataset_name": "repomedic-curated-python-36",
+  "description": "36 deterministic, self-contained Python/Pytest bug cases across 6 multi-file packages (6 bugs per package, 13 .py files each) with gold diffs and repro tests.",
+  "schema_version": 1
+}
