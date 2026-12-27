@@ -10,9 +10,11 @@ import signal
 import socket
 from pathlib import Path
 
+from opentelemetry.sdk.trace import TracerProvider
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from repomedic.core.alerts import AlertDispatcher, build_default_alert_dispatcher
 from repomedic.core.config import get_settings
 from repomedic.core.db import check_postgres_health, create_db_engine, create_session_factory
 from repomedic.core.logging import configure_logging, get_logger
@@ -24,6 +26,7 @@ from repomedic.core.streams import (
     read_group_messages,
     reclaim_stale_messages,
 )
+from repomedic.core.telemetry import setup_telemetry
 from repomedic.modules.github import (
     GitHubClient,
     HttpxGitHubClient,
@@ -74,6 +77,7 @@ async def process_message(
     cache_root: Path | None = None,
     embedding_provider: EmbeddingProvider | None = None,
     github_client: GitHubClient | None = None,
+    alert_dispatcher: AlertDispatcher | None = None,
 ) -> bool:
     """Process one indexing stream message and XACK only after DB commit."""
     app_settings = get_settings().app
@@ -84,12 +88,20 @@ async def process_message(
         embedding_provider if embedding_provider is not None else _build_embedding_provider()
     )
     owned_github: HttpxGitHubClient | None = None
-    if github_client is None:
-        owned_github = _build_optional_github_client(app_settings)
-        resolved_github: GitHubClient | None = owned_github
-    else:
-        resolved_github = github_client
+    owned_alerts: AlertDispatcher | None = None
     try:
+        if github_client is None:
+            owned_github = _build_optional_github_client(app_settings)
+            resolved_github: GitHubClient | None = owned_github
+        else:
+            resolved_github = github_client
+        if alert_dispatcher is None:
+            owned_alerts = build_default_alert_dispatcher(
+                alert_webhook_url=app_settings.alert_webhook_url
+            )
+            resolved_alerts = owned_alerts
+        else:
+            resolved_alerts = alert_dispatcher
         return await handle_indexing_message(
             session_factory=session_factory,
             redis_client=redis_client,
@@ -99,10 +111,13 @@ async def process_message(
             cache_root=resolved_cache_root,
             embedding_provider=resolved_provider,
             github_client=resolved_github,
+            alert_dispatcher=resolved_alerts,
         )
     finally:
         if owned_github is not None:
             await owned_github.aclose()
+        if owned_alerts is not None:
+            await owned_alerts.aclose()
 
 
 async def consume_indexing_once(
@@ -114,6 +129,7 @@ async def consume_indexing_once(
     cache_root: Path,
     embedding_provider: EmbeddingProvider,
     github_client: GitHubClient | None = None,
+    alert_dispatcher: AlertDispatcher | None = None,
     count: int = 10,
     block_ms: int = 500,
     reclaim_stale: bool = True,
@@ -155,6 +171,7 @@ async def consume_indexing_once(
             cache_root=cache_root,
             embedding_provider=embedding_provider,
             github_client=github_client,
+            alert_dispatcher=alert_dispatcher,
         ):
             processed += 1
     return processed
@@ -178,6 +195,8 @@ async def run(
     embedding_provider = _build_embedding_provider()
 
     owned_github: HttpxGitHubClient | None = None
+    owned_alerts: AlertDispatcher | None = None
+    tracer_provider: TracerProvider | None = None
     try:
         owned_github = _build_optional_github_client(settings.app)
         timeout = settings.app.readiness_timeout_seconds
@@ -203,6 +222,15 @@ async def run(
         if not all_ok:
             return 1
 
+        tracer_provider = setup_telemetry(
+            service_name=f"{settings.app.otel_service_name}-indexer",
+            enabled=settings.app.otel_enabled,
+            otlp_endpoint=settings.app.otel_exporter_otlp_endpoint,
+        )
+        owned_alerts = build_default_alert_dispatcher(
+            alert_webhook_url=settings.app.alert_webhook_url
+        )
+
         session_factory = create_session_factory(engine)
         if once:
             processed = await consume_indexing_once(
@@ -213,6 +241,7 @@ async def run(
                 cache_root=cache_root,
                 embedding_provider=embedding_provider,
                 github_client=owned_github,
+                alert_dispatcher=owned_alerts,
             )
             logger.info(
                 "worker_once_completed",
@@ -249,13 +278,18 @@ async def run(
                 cache_root=cache_root,
                 embedding_provider=embedding_provider,
                 github_client=owned_github,
+                alert_dispatcher=owned_alerts,
             )
         return 0
     finally:
         if owned_github is not None:
             await owned_github.aclose()
+        if owned_alerts is not None:
+            await owned_alerts.aclose()
         await redis_client.aclose()
         await engine.dispose()
+        if tracer_provider is not None:
+            tracer_provider.shutdown()
 
 
 def main() -> int:

@@ -18,6 +18,16 @@ logger = get_logger(__name__)
 AlertSeverity = Literal["warning", "critical"]
 
 
+def _redact_value(value: object) -> object:
+    if isinstance(value, Mapping):
+        return redact_alert_details(value)
+    if isinstance(value, list):
+        return [_redact_value(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_redact_value(item) for item in value)
+    return value
+
+
 def redact_alert_details(details: Mapping[str, object]) -> dict[str, object]:
     """Recursively redact sensitive keys from structured alert detail payloads."""
     sanitized: dict[str, object] = {}
@@ -25,10 +35,8 @@ def redact_alert_details(details: Mapping[str, object]) -> dict[str, object]:
         key = str(raw_key)
         if is_sensitive_key(key):
             sanitized[key] = "[REDACTED]"
-        elif isinstance(value, Mapping):
-            sanitized[key] = redact_alert_details(value)
         else:
-            sanitized[key] = value
+            sanitized[key] = _redact_value(value)
     return sanitized
 
 

@@ -10,9 +10,11 @@ import signal
 import socket
 from pathlib import Path
 
+from opentelemetry.sdk.trace import TracerProvider
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from repomedic.core.alerts import AlertDispatcher, build_default_alert_dispatcher
 from repomedic.core.config import get_settings
 from repomedic.core.db import check_postgres_health, create_db_engine, create_session_factory
 from repomedic.core.logging import configure_logging, get_logger
@@ -24,6 +26,7 @@ from repomedic.core.streams import (
     read_group_messages,
     reclaim_stale_messages,
 )
+from repomedic.core.telemetry import setup_telemetry
 from repomedic.modules.agent import (
     ConfidenceGateConfig,
     GuardrailConfig,
@@ -89,24 +92,13 @@ async def process_message(
     confidence_config: ConfidenceGateConfig | None = None,
     github_client: GitHubClient | None = None,
     pr_dry_run: bool = False,
+    alert_dispatcher: AlertDispatcher | None = None,
 ) -> bool:
     """Process one agent run stream message and XACK only after DB commit."""
     settings = get_settings()
     app_settings = settings.app
     resolved_llm = llm_provider if llm_provider is not None else build_llm_provider(app_settings)
     resolved_registry = tool_registry if tool_registry is not None else ToolRegistry()
-    owned_sandbox: DockerSandboxAdapter | None = None
-    if sandbox_adapter is None:
-        owned_sandbox = DockerSandboxAdapter(settings=settings.sandbox)
-        resolved_sandbox: SandboxAdapter = owned_sandbox
-    else:
-        resolved_sandbox = sandbox_adapter
-    owned_github: HttpxGitHubClient | None = None
-    if github_client is None:
-        owned_github = _build_optional_github_client(app_settings)
-        resolved_github: GitHubClient | None = owned_github
-    else:
-        resolved_github = github_client
     resolved_cache_root = (
         cache_root if cache_root is not None else Path(app_settings.snapshot_cache_dir)
     )
@@ -128,7 +120,30 @@ async def process_message(
         if confidence_config is not None
         else ConfidenceGateConfig(min_confidence_score=app_settings.min_confidence_score)
     )
+    owned_alerts: AlertDispatcher | None = None
+    owned_sandbox: DockerSandboxAdapter | None = None
+    owned_github: HttpxGitHubClient | None = None
     try:
+        if alert_dispatcher is None:
+            owned_alerts = build_default_alert_dispatcher(
+                alert_webhook_url=app_settings.alert_webhook_url
+            )
+            resolved_alerts = owned_alerts
+        else:
+            resolved_alerts = alert_dispatcher
+        if sandbox_adapter is None:
+            owned_sandbox = DockerSandboxAdapter(
+                settings=settings.sandbox,
+                alert_dispatcher=resolved_alerts,
+            )
+            resolved_sandbox: SandboxAdapter = owned_sandbox
+        else:
+            resolved_sandbox = sandbox_adapter
+        if github_client is None:
+            owned_github = _build_optional_github_client(app_settings)
+            resolved_github: GitHubClient | None = owned_github
+        else:
+            resolved_github = github_client
         return await handle_agent_message(
             session_factory=session_factory,
             redis_client=redis_client,
@@ -144,12 +159,15 @@ async def process_message(
             confidence_config=resolved_confidence,
             github_client=resolved_github,
             pr_dry_run=pr_dry_run,
+            alert_dispatcher=resolved_alerts,
         )
     finally:
         if owned_github is not None:
             await owned_github.aclose()
         if owned_sandbox is not None:
             owned_sandbox.close()
+        if owned_alerts is not None:
+            await owned_alerts.aclose()
 
 
 async def consume_agent_once(
@@ -167,6 +185,7 @@ async def consume_agent_once(
     confidence_config: ConfidenceGateConfig,
     github_client: GitHubClient | None = None,
     pr_dry_run: bool = False,
+    alert_dispatcher: AlertDispatcher | None = None,
     count: int = 10,
     block_ms: int = 500,
     reclaim_stale: bool = True,
@@ -214,6 +233,7 @@ async def consume_agent_once(
             confidence_config=confidence_config,
             github_client=github_client,
             pr_dry_run=pr_dry_run,
+            alert_dispatcher=alert_dispatcher,
         ):
             processed += 1
     return processed
@@ -241,6 +261,8 @@ async def run(
 
     owned_sandbox: DockerSandboxAdapter | None = None
     owned_github: HttpxGitHubClient | None = None
+    owned_alerts: AlertDispatcher | None = None
+    tracer_provider: TracerProvider | None = None
     try:
         owned_github = _build_optional_github_client(settings.app)
         timeout = settings.app.readiness_timeout_seconds
@@ -273,9 +295,21 @@ async def run(
         if not all_ok:
             return 1
 
+        tracer_provider = setup_telemetry(
+            service_name=f"{settings.app.otel_service_name}-agent",
+            enabled=settings.app.otel_enabled,
+            otlp_endpoint=settings.app.otel_exporter_otlp_endpoint,
+        )
+        owned_alerts = build_default_alert_dispatcher(
+            alert_webhook_url=settings.app.alert_webhook_url
+        )
+
         llm_provider = build_llm_provider(settings.app)
         tool_registry = ToolRegistry()
-        owned_sandbox = DockerSandboxAdapter(settings=settings.sandbox)
+        owned_sandbox = DockerSandboxAdapter(
+            settings=settings.sandbox,
+            alert_dispatcher=owned_alerts,
+        )
         sandbox_adapter = owned_sandbox
         cache_root = Path(settings.app.snapshot_cache_dir)
         guardrail_config = GuardrailConfig(
@@ -303,6 +337,7 @@ async def run(
                 guardrail_config=guardrail_config,
                 confidence_config=confidence_config,
                 github_client=owned_github,
+                alert_dispatcher=owned_alerts,
             )
             logger.info(
                 "worker_once_completed",
@@ -344,6 +379,7 @@ async def run(
                 guardrail_config=guardrail_config,
                 confidence_config=confidence_config,
                 github_client=owned_github,
+                alert_dispatcher=owned_alerts,
             )
         return 0
     finally:
@@ -351,8 +387,12 @@ async def run(
             await owned_github.aclose()
         if owned_sandbox is not None:
             owned_sandbox.close()
+        if owned_alerts is not None:
+            await owned_alerts.aclose()
         await redis_client.aclose()
         await engine.dispose()
+        if tracer_provider is not None:
+            tracer_provider.shutdown()
 
 
 def main() -> int:

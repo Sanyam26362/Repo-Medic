@@ -8,8 +8,8 @@
 
 **Phase 7 Complete — All Exit Gates Verified — Ready for Phase 8**
 
-- Last updated: `2026-12-26`
-- Branch: `phase-7/rate-limits-alerts-and-otel` (uncommitted Phase 7 Slice 7.4)
+- Last updated: `2026-12-27`
+- Branch: `fix/worker-otel-and-alert-wiring` (uncommitted Phase 7.4 hardening fix: worker OTel + alert wiring & recursive alert redaction)
 
 ---
 
@@ -274,7 +274,12 @@
 - [x] Hardened GitHub error handling: `modules/github/router.py` logs `webhook.upstream_github_error` server-side and returns generic HTTP `502` `detail="Upstream GitHub API error"` without leaking upstream exception text (updated `test_webhook_returns_502_on_upstream_github_error`); `modules/github/auth.py` updated `is_rate_limit_response` to classify `HTTP 403` + non-empty `Retry-After` (numeric or HTTP-date, even with `X-RateLimit-Remaining: 4999`) as `GitHubRateLimitError`
 - [x] Added offline unit tests (`apps/api/tests/test_rate_limits_alerts_and_otel.py`, 12 tests) and live Redis/SSE/Docker/OTel integration tests (`apps/api/tests/test_rate_limits_and_otel_integration.py`, 3 tests)
 - [x] Applied Slice 7.4 review fixes: moved `close_on_terminal` into `_validate_run_events_stream` and resolved `redis_client` before `sse_limiter.acquire(run_id)` in `modules/runs/router.py` (preventing permanent SSE slot leaks on HTTP `422` / pre-stream errors); sanitized `httpx.HTTPStatusError` and `httpx.HTTPError` in `WebhookAlertSink.emit` (`core/alerts.py`) so webhook secret URLs never leak into raised errors or `alert.sink_failed` logs
-- [x] **Phase 7 Exit Gates Verified:** 100% of adversarial prompt-injection, sandbox breakout/OOM/fork-bomb/tmpfs/symlink/secret-leak, worker crash-recovery (`XAUTOCLAIM` + real `proc.kill()`), rate-limit, alert-hook, OTel span-export, and GitHub hardening tests pass (`721 passed` pre-review-fix full live suite; `37 passed` post-review-fix targeted suite + `616 passed` offline suite); frontend `typecheck`/`lint`/`build` pass with zero warnings; zero leaked containers, DB rows, or Redis keys
+- [x] Applied Phase 7.4 worker OTel/alert wiring & recursive redaction fix (`fix/worker-otel-and-alert-wiring`):
+  - `apps/api/src/repomedic/core/alerts.py`: added `_redact_value` so `redact_alert_details` recursively redacts sensitive keys inside `list` and `tuple` values (including arbitrarily nested dicts/lists/tuples) while preserving container types and safe values
+  - `apps/workers/indexer_worker.py`: added optional `alert_dispatcher: AlertDispatcher | None = None` to `process_message` and `consume_indexing_once` forwarding to `handle_indexing_message`; owned dispatchers built from `app_settings.alert_webhook_url` are closed in `finally` (never closing caller-injected dispatchers); `run(...)` initializes `setup_telemetry(service_name=f"{settings.app.otel_service_name}-indexer", ...)` and owned `AlertDispatcher` only when `not check_only` and `all_ok`, closing/shutting both down in `finally`
+  - `apps/workers/agent_worker.py`: added optional `alert_dispatcher: AlertDispatcher | None = None` to `process_message` and `consume_agent_once` forwarding to BOTH `DockerSandboxAdapter(settings=settings.sandbox, alert_dispatcher=resolved_alerts)` and `handle_agent_message`; owned dispatchers are closed in `finally` (never closing caller-injected dispatchers); `run(...)` initializes `setup_telemetry(service_name=f"{settings.app.otel_service_name}-agent", ...)` and owned `AlertDispatcher` only when `not check_only` and `all_ok`, closing/shutting both down in `finally`
+  - `apps/api/tests/test_rate_limits_alerts_and_otel.py`: added 7 offline unit tests covering recursive list/tuple redaction (`redact_alert_details` & `AlertEvent`), `indexer_worker` and `agent_worker` `process_message`/`run(check_only=False, once=True)` telemetry + alert lifecycle and injection ownership, and `--check` negative cases with `OTEL_ENABLED=true` & `ALERT_WEBHOOK_URL` set (now 19 tests in that file)
+- [x] **Phase 7 Exit Gates Verified:** 100% of adversarial prompt-injection, sandbox breakout/OOM/fork-bomb/tmpfs/symlink/secret-leak, worker crash-recovery (`XAUTOCLAIM` + real `proc.kill()`), rate-limit, alert-hook, OTel span-export, and GitHub hardening tests pass (`721 passed` pre-review-fix full live suite; `37 passed` post-review-fix targeted suite + `616 passed` offline suite; `22 passed` targeted + `623 passed` offline after worker OTel/alert wiring fix); frontend `typecheck`/`lint`/`build` pass with zero warnings; zero leaked containers, DB rows, or Redis keys
 
 ---
 
@@ -370,6 +375,21 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 7.4 Hardening Fix — Worker OTel/Alert Wiring & Recursive Alert Redaction (`fix/worker-otel-and-alert-wiring`, `apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 115 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\python.exe ..\workers\indexer_worker.py --check` | `0` | `ready: true` (`HashEmbeddingProvider`, `github_app_configured: false`) |
+| `.\.venv\Scripts\python.exe ..\workers\agent_worker.py --check` | `0` | `ready: true` (`sandbox: ok`, `DockerSandboxAdapter`, `github_app_configured: false`) |
+| `.\.venv\Scripts\python.exe ..\workers\indexer_worker.py --check` (with `OTEL_ENABLED=true`, `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318/v1/traces`, `ALERT_WEBHOOK_URL=https://127.0.0.1:9/unreachable`) | `0` | `ready: true` (did not hang or fail) |
+| `.\.venv\Scripts\python.exe ..\workers\agent_worker.py --check` (with `OTEL_ENABLED=true`, `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318/v1/traces`, `ALERT_WEBHOOK_URL=https://127.0.0.1:9/unreachable`) | `0` | `ready: true` (did not hang or fail) |
+| `.\.venv\Scripts\pytest.exe -v tests/test_rate_limits_alerts_and_otel.py tests/test_agent_worker_sandbox_unit.py` | `0` | `22 passed in 2.34s` |
+| `.\.venv\Scripts\pytest.exe -q -m "not integration"` | `0` | `623 passed, 107 deselected in 10.09s` |
+
+- LF line-ending check confirmed `CR_COUNT=0` on `apps/api/src/repomedic/core/alerts.py`, `apps/workers/indexer_worker.py`, `apps/workers/agent_worker.py`, and `apps/api/tests/test_rate_limits_alerts_and_otel.py`.
 
 ### Phase 7.4 Rate Limits, Alerts, OTel Export & Phase 7 Exit Gates (`apps/api` & `apps/web`, Docker Engine `29.8.0`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |

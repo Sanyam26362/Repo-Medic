@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
+import importlib.util
 import json
+import sys
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
-from unittest.mock import AsyncMock, patch
+from pathlib import Path
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
@@ -28,8 +33,10 @@ from repomedic.core.alerts import (
     StructuredLogAlertSink,
     WebhookAlertSink,
     emit_alert,
+    redact_alert_details,
 )
-from repomedic.core.config import AppSettings, Settings
+from repomedic.core.config import AppSettings, SandboxSettings, Settings
+from repomedic.core.db import ComponentHealth
 from repomedic.core.rate_limit import FixedWindowRateLimiter, SSEConnectionLimiter
 from repomedic.core.streams import RawStreamMessage
 from repomedic.core.telemetry import safe_span_attributes, setup_telemetry
@@ -582,3 +589,438 @@ async def test_github_client_and_token_manager_classify_403_retry_after_as_rate_
         assert api_exc.value.retry_after_seconds == pytest.approx(9.0)
     finally:
         await api_http.aclose()
+
+
+# ---------------------------------------------------------------------------
+# 6. Recursive list/tuple alert redaction & worker OTel / alert wiring
+# ---------------------------------------------------------------------------
+
+
+def _load_worker_module(filename: str) -> Any:
+    worker_path = Path(__file__).resolve().parents[2] / "workers" / filename
+    mod_name = f"repomedic_test_{Path(filename).stem}_{uuid.uuid4().hex[:8]}"
+    spec = importlib.util.spec_from_file_location(mod_name, worker_path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[mod_name] = module
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.modules.pop(mod_name, None)
+    return module
+
+
+def test_redact_alert_details_recurses_into_lists_and_tuples() -> None:
+    payload: dict[str, object] = {
+        "items": [
+            {"api_key": "k1", "label": "first"},
+            [{"access_token": "t2", "count": 2}],
+        ],
+        "pair": (
+            {"webhook_secret": "s1", "ok": True},
+            ("safe", {"db_password": "pw", "nested_flag": False}),
+        ),
+        "deep": {
+            "entries": [
+                ({"authorization": "Bearer xyz", "private_key_pem": "PEM", "note": "keep"},),
+            ]
+        },
+        "plain_list": ["alpha", 1, None, True],
+        "github_token": [{"still_hidden": "yes"}],
+    }
+
+    redacted = redact_alert_details(payload)
+    event = AlertEvent(
+        alert_type="worker.test",
+        severity="warning",
+        service="repomedic-test",
+        summary="Recursive redaction check",
+        details=payload,
+    )
+
+    for result in (redacted, event.details):
+        assert result["github_token"] == "[REDACTED]"
+        assert result["plain_list"] == ["alpha", 1, None, True]
+
+        items = result["items"]
+        assert isinstance(items, list)
+        assert items[0] == {"api_key": "[REDACTED]", "label": "first"}
+        assert items[1] == [{"access_token": "[REDACTED]", "count": 2}]
+
+        pair = result["pair"]
+        assert isinstance(pair, tuple)
+        assert pair[0] == {"webhook_secret": "[REDACTED]", "ok": True}
+        assert pair[1] == ("safe", {"db_password": "[REDACTED]", "nested_flag": False})
+
+        deep = result["deep"]
+        assert isinstance(deep, dict)
+        entries = deep["entries"]
+        assert isinstance(entries, list)
+        assert isinstance(entries[0], tuple)
+        assert entries[0][0] == {
+            "authorization": "[REDACTED]",
+            "private_key_pem": "[REDACTED]",
+            "note": "keep",
+        }
+
+
+class _SpyAlertDispatcher(AlertDispatcher):
+    def __init__(self) -> None:
+        super().__init__([RecordingAlertSink()])
+        self.close_calls = 0
+
+    async def aclose(self) -> None:
+        self.close_calls += 1
+
+
+class _FakeWorkerRedis:
+    def __init__(self) -> None:
+        self.close_calls = 0
+
+    async def aclose(self) -> None:
+        self.close_calls += 1
+
+
+class _FakeWorkerEngine:
+    def __init__(self) -> None:
+        self.dispose_calls = 0
+
+    async def dispose(self) -> None:
+        self.dispose_calls += 1
+
+
+def _worker_settings() -> Settings:
+    return Settings(
+        app=AppSettings(
+            app_env="test",
+            otel_enabled=True,
+            otel_service_name="repomedic-test",
+            otel_exporter_otlp_endpoint="http://127.0.0.1:4318/v1/traces",
+            alert_webhook_url="https://hooks.example.test/alert",
+        ),
+        sandbox=SandboxSettings(),
+    )
+
+
+async def test_indexer_worker_process_message_alert_ownership_and_forwarding() -> None:
+    worker = _load_worker_module("indexer_worker.py")
+    settings = _worker_settings()
+    raw = RawStreamMessage(message_id="1-0", stream="repomedic.indexing", fields={})
+
+    owned = _SpyAlertDispatcher()
+    captured_owned: dict[str, Any] = {}
+
+    async def _fake_handle_owned(**kwargs: Any) -> bool:
+        captured_owned.update(kwargs)
+        return True
+
+    with (
+        patch.object(worker, "get_settings", return_value=settings),
+        patch.object(worker, "_build_optional_github_client", return_value=None),
+        patch.object(worker, "build_default_alert_dispatcher", return_value=owned) as mock_build,
+        patch.object(worker, "handle_indexing_message", side_effect=_fake_handle_owned),
+    ):
+        ok = await worker.process_message(
+            MagicMock(),
+            _FakeWorkerRedis(),
+            raw,
+            embedding_provider=MagicMock(),
+        )
+    assert ok is True
+    mock_build.assert_called_once_with(alert_webhook_url=settings.app.alert_webhook_url)
+    assert captured_owned["alert_dispatcher"] is owned
+    assert owned.close_calls == 1
+
+    # Owned dispatcher is still closed when handler raises.
+    owned_err = _SpyAlertDispatcher()
+    with (
+        patch.object(worker, "get_settings", return_value=settings),
+        patch.object(worker, "_build_optional_github_client", return_value=None),
+        patch.object(worker, "build_default_alert_dispatcher", return_value=owned_err),
+        patch.object(worker, "handle_indexing_message", side_effect=RuntimeError("boom")),
+        pytest.raises(RuntimeError, match="boom"),
+    ):
+        await worker.process_message(
+            MagicMock(),
+            _FakeWorkerRedis(),
+            raw,
+            embedding_provider=MagicMock(),
+        )
+    assert owned_err.close_calls == 1
+
+    # Caller-injected dispatcher is forwarded and never closed.
+    injected = _SpyAlertDispatcher()
+    captured_injected: dict[str, Any] = {}
+
+    async def _fake_handle_injected(**kwargs: Any) -> bool:
+        captured_injected.update(kwargs)
+        return True
+
+    with (
+        patch.object(worker, "get_settings", return_value=settings),
+        patch.object(worker, "_build_optional_github_client", return_value=None),
+        patch.object(worker, "build_default_alert_dispatcher") as mock_build_inj,
+        patch.object(worker, "handle_indexing_message", side_effect=_fake_handle_injected),
+    ):
+        ok = await worker.process_message(
+            MagicMock(),
+            _FakeWorkerRedis(),
+            raw,
+            embedding_provider=MagicMock(),
+            alert_dispatcher=injected,
+        )
+    assert ok is True
+    mock_build_inj.assert_not_called()
+    assert captured_injected["alert_dispatcher"] is injected
+    assert injected.close_calls == 0
+
+
+async def test_indexer_worker_run_once_wires_telemetry_and_alerts_and_cleans_up() -> None:
+    worker = _load_worker_module("indexer_worker.py")
+    settings = _worker_settings()
+    fake_engine = _FakeWorkerEngine()
+    fake_redis = _FakeWorkerRedis()
+    fake_tracer_provider = MagicMock()
+    owned_alerts = _SpyAlertDispatcher()
+    captured_consume: dict[str, Any] = {}
+
+    async def _fake_consume(**kwargs: Any) -> int:
+        captured_consume.update(kwargs)
+        return 1
+
+    with (
+        patch.object(worker, "get_settings", return_value=settings),
+        patch.object(worker, "configure_logging"),
+        patch.object(worker, "create_db_engine", return_value=fake_engine),
+        patch.object(worker, "create_redis_client", return_value=fake_redis),
+        patch.object(worker, "create_session_factory", return_value=MagicMock()),
+        patch.object(worker, "_build_optional_github_client", return_value=None),
+        patch.object(
+            worker,
+            "check_postgres_health",
+            new=AsyncMock(return_value=ComponentHealth(status="ok")),
+        ),
+        patch.object(
+            worker,
+            "check_redis_health",
+            new=AsyncMock(return_value=ComponentHealth(status="ok")),
+        ),
+        patch.object(worker, "setup_telemetry", return_value=fake_tracer_provider) as mock_otel,
+        patch.object(
+            worker,
+            "build_default_alert_dispatcher",
+            return_value=owned_alerts,
+        ) as mock_alerts,
+        patch.object(worker, "consume_indexing_once", side_effect=_fake_consume),
+    ):
+        rc = await worker.run(check_only=False, once=True)
+
+    assert rc == 0
+    mock_otel.assert_called_once_with(
+        service_name="repomedic-test-indexer",
+        enabled=True,
+        otlp_endpoint="http://127.0.0.1:4318/v1/traces",
+    )
+    mock_alerts.assert_called_once_with(alert_webhook_url="https://hooks.example.test/alert")
+    assert captured_consume["alert_dispatcher"] is owned_alerts
+    assert owned_alerts.close_calls == 1
+    assert fake_redis.close_calls == 1
+    assert fake_engine.dispose_calls == 1
+    fake_tracer_provider.shutdown.assert_called_once()
+
+
+async def test_agent_worker_process_message_alert_ownership_and_forwarding() -> None:
+    worker = _load_worker_module("agent_worker.py")
+    settings = _worker_settings()
+    raw = RawStreamMessage(message_id="1-0", stream="repomedic.runs", fields={})
+
+    owned = _SpyAlertDispatcher()
+    fake_sandbox_owned = MagicMock()
+    captured_owned: dict[str, Any] = {}
+
+    async def _fake_handle_owned(**kwargs: Any) -> bool:
+        captured_owned.update(kwargs)
+        return True
+
+    with (
+        patch.object(worker, "get_settings", return_value=settings),
+        patch.object(worker, "build_llm_provider", return_value=MagicMock()),
+        patch.object(worker, "_build_optional_github_client", return_value=None),
+        patch.object(worker, "build_default_alert_dispatcher", return_value=owned) as mock_build,
+        patch.object(
+            worker,
+            "DockerSandboxAdapter",
+            return_value=fake_sandbox_owned,
+        ) as mock_sandbox_cls,
+        patch.object(worker, "handle_agent_message", side_effect=_fake_handle_owned),
+    ):
+        ok = await worker.process_message(
+            MagicMock(),
+            _FakeWorkerRedis(),
+            raw,
+            embedding_provider=MagicMock(),
+        )
+    assert ok is True
+    mock_build.assert_called_once_with(alert_webhook_url=settings.app.alert_webhook_url)
+    mock_sandbox_cls.assert_called_once_with(settings=settings.sandbox, alert_dispatcher=owned)
+    assert captured_owned["sandbox_adapter"] is fake_sandbox_owned
+    assert captured_owned["alert_dispatcher"] is owned
+    fake_sandbox_owned.close.assert_called_once()
+    assert owned.close_calls == 1
+
+    # Caller-injected dispatcher is forwarded to both sandbox and handler and never closed.
+    injected = _SpyAlertDispatcher()
+    fake_sandbox_inj = MagicMock()
+    captured_inj: dict[str, Any] = {}
+
+    async def _fake_handle_inj(**kwargs: Any) -> bool:
+        captured_inj.update(kwargs)
+        return True
+
+    with (
+        patch.object(worker, "get_settings", return_value=settings),
+        patch.object(worker, "build_llm_provider", return_value=MagicMock()),
+        patch.object(worker, "_build_optional_github_client", return_value=None),
+        patch.object(worker, "build_default_alert_dispatcher") as mock_build_inj,
+        patch.object(
+            worker,
+            "DockerSandboxAdapter",
+            return_value=fake_sandbox_inj,
+        ) as mock_sandbox_inj,
+        patch.object(worker, "handle_agent_message", side_effect=_fake_handle_inj),
+    ):
+        ok = await worker.process_message(
+            MagicMock(),
+            _FakeWorkerRedis(),
+            raw,
+            embedding_provider=MagicMock(),
+            alert_dispatcher=injected,
+        )
+    assert ok is True
+    mock_build_inj.assert_not_called()
+    mock_sandbox_inj.assert_called_once_with(settings=settings.sandbox, alert_dispatcher=injected)
+    assert captured_inj["sandbox_adapter"] is fake_sandbox_inj
+    assert captured_inj["alert_dispatcher"] is injected
+    fake_sandbox_inj.close.assert_called_once()
+    assert injected.close_calls == 0
+
+
+async def test_agent_worker_run_once_wires_telemetry_and_alerts_and_cleans_up() -> None:
+    worker = _load_worker_module("agent_worker.py")
+    settings = _worker_settings()
+    fake_engine = _FakeWorkerEngine()
+    fake_redis = _FakeWorkerRedis()
+    fake_tracer_provider = MagicMock()
+    owned_alerts = _SpyAlertDispatcher()
+    fake_sandbox = MagicMock()
+    captured_consume: dict[str, Any] = {}
+
+    async def _fake_consume(**kwargs: Any) -> int:
+        captured_consume.update(kwargs)
+        return 1
+
+    with (
+        patch.object(worker, "get_settings", return_value=settings),
+        patch.object(worker, "configure_logging"),
+        patch.object(worker, "create_db_engine", return_value=fake_engine),
+        patch.object(worker, "create_redis_client", return_value=fake_redis),
+        patch.object(worker, "create_session_factory", return_value=MagicMock()),
+        patch.object(worker, "build_llm_provider", return_value=MagicMock()),
+        patch.object(worker, "_build_optional_github_client", return_value=None),
+        patch.object(
+            worker,
+            "check_postgres_health",
+            new=AsyncMock(return_value=ComponentHealth(status="ok")),
+        ),
+        patch.object(
+            worker,
+            "check_redis_health",
+            new=AsyncMock(return_value=ComponentHealth(status="ok")),
+        ),
+        patch.object(
+            worker,
+            "check_docker_sandbox_health",
+            new=AsyncMock(return_value=ComponentHealth(status="ok")),
+        ),
+        patch.object(worker, "setup_telemetry", return_value=fake_tracer_provider) as mock_otel,
+        patch.object(
+            worker,
+            "build_default_alert_dispatcher",
+            return_value=owned_alerts,
+        ) as mock_alerts,
+        patch.object(worker, "DockerSandboxAdapter", return_value=fake_sandbox) as mock_sandbox,
+        patch.object(worker, "consume_agent_once", side_effect=_fake_consume),
+    ):
+        rc = await worker.run(check_only=False, once=True)
+
+    assert rc == 0
+    mock_otel.assert_called_once_with(
+        service_name="repomedic-test-agent",
+        enabled=True,
+        otlp_endpoint="http://127.0.0.1:4318/v1/traces",
+    )
+    mock_alerts.assert_called_once_with(alert_webhook_url="https://hooks.example.test/alert")
+    mock_sandbox.assert_called_once_with(settings=settings.sandbox, alert_dispatcher=owned_alerts)
+    assert captured_consume["sandbox_adapter"] is fake_sandbox
+    assert captured_consume["alert_dispatcher"] is owned_alerts
+    fake_sandbox.close.assert_called_once()
+    assert owned_alerts.close_calls == 1
+    assert fake_redis.close_calls == 1
+    assert fake_engine.dispose_calls == 1
+    fake_tracer_provider.shutdown.assert_called_once()
+
+
+@pytest.mark.parametrize("worker_file", ["indexer_worker.py", "agent_worker.py"])
+async def test_workers_check_only_does_not_init_otel_or_alerts(worker_file: str) -> None:
+    worker = _load_worker_module(worker_file)
+    settings = _worker_settings()
+    fake_engine = _FakeWorkerEngine()
+    fake_redis = _FakeWorkerRedis()
+
+    def _fail_if_called(*args: Any, **kwargs: Any) -> Any:
+        _ = (args, kwargs)
+        raise AssertionError("check_only must not initialize OTel or AlertDispatcher")
+
+    extra_patches: list[Any] = []
+    if worker_file == "agent_worker.py":
+        extra_patches.append(
+            patch.object(
+                worker,
+                "check_docker_sandbox_health",
+                new=AsyncMock(return_value=ComponentHealth(status="ok")),
+            )
+        )
+
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(patch.object(worker, "get_settings", return_value=settings))
+        stack.enter_context(patch.object(worker, "configure_logging"))
+        stack.enter_context(patch.object(worker, "create_db_engine", return_value=fake_engine))
+        stack.enter_context(patch.object(worker, "create_redis_client", return_value=fake_redis))
+        stack.enter_context(
+            patch.object(worker, "_build_optional_github_client", return_value=None)
+        )
+        stack.enter_context(
+            patch.object(
+                worker,
+                "check_postgres_health",
+                new=AsyncMock(return_value=ComponentHealth(status="ok")),
+            )
+        )
+        stack.enter_context(
+            patch.object(
+                worker,
+                "check_redis_health",
+                new=AsyncMock(return_value=ComponentHealth(status="ok")),
+            )
+        )
+        stack.enter_context(patch.object(worker, "setup_telemetry", side_effect=_fail_if_called))
+        stack.enter_context(
+            patch.object(worker, "build_default_alert_dispatcher", side_effect=_fail_if_called)
+        )
+        for extra in extra_patches:
+            stack.enter_context(extra)
+        rc = await worker.run(check_only=True)
+
+    assert rc == 0
+    assert fake_redis.close_calls == 1
+    assert fake_engine.dispose_calls == 1
