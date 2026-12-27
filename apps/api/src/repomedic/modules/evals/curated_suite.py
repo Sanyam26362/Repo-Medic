@@ -2053,7 +2053,7 @@ CURATED_BUG_SPECS: tuple[CuratedBugSpec, ...] = (
         issue_number=603,
         issue_title="Percentile calculation assumes caller already sorted input",
         issue_body=(
-            "Passing `[40, 10, 30, 20]` with `p=25` returns `32.5` instead of "
+            "Passing `[40, 30, 10, 20]` with `p=25` returns `32.5` instead of "
             "`17.5` because the input sequence is indexed without sorting first."
         ),
         category="logic",
@@ -2065,7 +2065,7 @@ CURATED_BUG_SPECS: tuple[CuratedBugSpec, ...] = (
         repro_test_content=(
             "from statdesk.percentiles import compute_percentile\n\n\n"
             "def test_percentile_handles_unsorted_values() -> None:\n"
-            "    assert compute_percentile([40.0, 10.0, 30.0, 20.0], 25.0) == 17.5\n"
+            "    assert compute_percentile([40.0, 30.0, 10.0, 20.0], 25.0) == 17.5\n"
         ),
     ),
     CuratedBugSpec(

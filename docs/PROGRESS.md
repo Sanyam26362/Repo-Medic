@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 8 In Progress — Slice 8.2 Complete — Ready for Slice 8.3**
+**Phase 8 In Progress — Slice 8.3 Complete — Ready for Slice 8.4**
 
 - Last updated: `2026-12-27`
-- Branch: `phase-8/retrieval-ablation-runner` (uncommitted Phase 8 Slice 8.2)
+- Branch: `phase-8/e2e-benchmark-reporter` (uncommitted Phase 8 Slice 8.3)
 
 ---
 
@@ -298,6 +298,16 @@
 - [x] **Lexical OR-Disjunction Fix (`retrieval.py` & `indexing/__init__.py`):** Added and exported `build_lexical_tsquery_expression(query, *, max_terms=32)` (splits non-alphanumeric & camelCase boundaries, strips stopwords/1-char tokens, keeps strictly ASCII `[a-z0-9]{2,}`, deduplicates preserving order, caps at `max_terms`, returns `" | ".join(tokens)` or `None`). Updated `_query_lexical_candidates` to use `func.to_tsquery("english", expr)` (falling back to `plainto_tsquery` when `expr is None`) and `func.ts_rank(CodeChunk.search_tsv, ts_query, 32)`. Added offline & live Postgres tests (`test_retrieval_rrf.py`, `test_retrieval_integration.py`, strengthened `test_eval_ablation_integration.py`) and regenerated `evals/reports/retrieval_ablation.{json,md}`: `lexical` jumped from `0.0% (0/36)` to **`94.4%` R@1 / `100.0%` File R@5 (`36/36`) / `100.0%` Symbol R@5 (`36/36`) / `0.968` MRR@5**, and `hybrid` jumped from `58.3%` R@1 / `0.759` MRR@5 to **`86.1%` R@1 / `100.0%` File & Symbol R@5 (`36/36`) / `0.921` MRR@5**.
 - [x] Added offline unit tests (`apps/api/tests/test_eval_ablation_unit.py`, 4 tests) and live PostgreSQL 16 + `pgvector` integration test (`apps/api/tests/test_eval_ablation_integration.py`, 1 test covering 6-case 3-way run, `lexical recall_at_5 > 0.0`, automatic cleanup, `persist_ablation_eval_runs`, FastAPI `GET /api/evals`, and teardown)
 
+### Part 33 — Phase 8.3 End-to-End Resolution Benchmark Runner & Checked-In Report
+- [x] Implemented `apps/api/src/repomedic/modules/evals/benchmark.py`: frozen Pydantic v2 (`extra="forbid"`) models (`BenchmarkExecutionMode`, `StageUsageSummary`, `CaseBenchmarkResult`, `E2EBenchmarkSummary` with `EvalsView`-compatible `.to_eval_run_metrics(...)`, `E2EBenchmarkReport`), pure `aggregate_e2e_metrics` (exact `SPEC.md` §7 `pass_at_1`, `patch_success_rate`, `regression_rate = regression_count / patched_count` with zero-patch guard, `Decimal` `0.000001` USD totals/averages, stage-wise `diagnosing`/`patching`/`verifying` rollups, `state_counts`, `by_package`), `build_deterministic_case_llm` (hybrid `search_code` + `RootCauseAssessment` + `apply_patch` using `gemini-2.5-flash` pricing table), LF writers + provenance-explicit `render_e2e_benchmark_markdown`, async `run_e2e_benchmark` (real `index_snapshot` + real `AgentOrchestrator` + real `ToolRegistry` + real `DockerSandboxAdapter`, short DB txs, cascading cleanup of temp `eval-bench-<short_uuid>` repos in `finally` unless `keep_runs=True`), and `persist_benchmark_eval_run` (keeping `agent`/`indexing` imports under `TYPE_CHECKING` + lazy imports to avoid circular imports)
+- [x] Exported all public benchmark symbols from `apps/api/src/repomedic/modules/evals/__init__.py`
+- [x] Created CLI runner `evals/run_benchmark.py` (`--dataset`, `--limit`, `--mode {deterministic,live}`, `--provider {auto,hash,gemini}`, `--timeout-seconds`, `--output-json`, `--output-md`, `--persist`, `--keep-runs`) using real `DockerSandboxAdapter` with guaranteed `close()` and `engine.dispose()` in `finally`
+- [x] Ran full 36-case live PostgreSQL 16 + `pgvector` + Docker sandbox benchmark (`--mode deterministic`, `hash-embedding-v1`, `scripted-gold-baseline-v1`) and checked in `evals/reports/e2e_benchmark.json` and `evals/reports/e2e_benchmark.md` (**`100.0%` `Pass@1` `36/36`**, `100.0%` Patch Success `36/36`, `0.0%` Regression Rate `0/36`, `VERIFYING: 36`, `7.17s` median / `9.60s` p95, `3310.0` avg tokens / `$0.0020` estimated avg cost)
+- [x] **Slice 8.3 Review Fixes Applied (`curated_suite.py`, `benchmark.py`, `test_eval_benchmark_unit.py`):**
+  - Fixed `statdesk-percentile-unsorted-input` non-discriminating input (`[40, 10, 30, 20]` → `[40, 30, 10, 20]` so unsorted `p=25.0` produces `32.5` vs sorted `17.5`), regenerated & verified `evals/datasets/curated_python_36.json`, refreshed `evals/reports/retrieval_ablation.{json,md}`, and re-ran full 36-case live Docker benchmark to **`100.0%` `Pass@1` (`36/36`, `VERIFYING: 36`, `LOW_CONFIDENCE: 0`)**
+  - Extracted `_classify_patch_outcome(static_valid, fail_to_pass_passed, pass_to_pass_passed)` in `benchmark.py` so only explicit `pass_to_pass_passed is False` marks `introduced_regression=True` (`None` is never misclassified as a regression), added `Patch.id.desc()` tie-breaker to the `Patch` query, and added `test_classify_patch_outcome_handles_nullable_p2p_accurately`
+- [x] Added offline unit tests (`apps/api/tests/test_eval_benchmark_unit.py`, 3 tests) and live PostgreSQL + Docker integration test (`apps/api/tests/test_eval_benchmark_integration.py`, 1 test covering mixed outcomes `Pass@1`/regressing-patch/`LOW_CONFIDENCE` = `1/3`, `2/3`, `0.5`, automatic cleanup, `persist_benchmark_eval_run` + FastAPI `GET /api/evals`, and `0` leaked containers)
+
 ---
 
 ## Files Created / Modified
@@ -392,6 +402,22 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 8.3 End-to-End Resolution Benchmark (`phase-8/e2e-benchmark-reporter`, `apps/api`, Docker Engine `29.8.0`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `.\.venv\Scripts\python.exe ..\..\evals\build_datasets.py --regenerate` / `--verify` | `0` | `VERIFIED: curated_python_36.json and swebench_lite_subset.json passed all checks.` |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers ..\..\evals` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 125 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\pytest.exe -v tests/test_eval_datasets.py tests/test_eval_benchmark_unit.py tests/test_eval_benchmark_integration.py` | `0` | `21 passed in 34.16s` |
+| `.\.venv\Scripts\pytest.exe -q -m "not integration"` | `0` | `648 passed, 117 deselected in 25.05s` |
+| `.\.venv\Scripts\python.exe ..\..\evals\run_ablation.py` (36 curated cases, `hash-embedding-v1`, refreshed) | `0` | `vector`: `58.3%` R@1 / `100.0%` R@5 (`36/36`) / `97.2%` Sym R@5 (`35/36`) / `0.759` MRR@5 (`5.8`/`8.0` ms); `lexical`: `94.4%` R@1 / `100.0%` R@5 (`36/36`) / `100.0%` Sym R@5 (`36/36`) / `0.968` MRR@5 (`5.0`/`7.6` ms); `hybrid`: `86.1%` R@1 / `100.0%` R@5 (`36/36`) / `100.0%` Sym R@5 (`36/36`) / `0.921` MRR@5 (`7.0`/`8.4` ms) |
+| `.\.venv\Scripts\python.exe ..\..\evals\run_benchmark.py --mode deterministic` (36 curated cases, live Postgres + real Docker sandbox, refreshed) | `0` | `Pass@1`: **`100.0%` (`36/36`)**, Patch Success: `100.0%` (`36/36`), Regression: `0.0%` (`0/36`), `VERIFYING: 36`, Median/p95: `7.17s` / `9.60s`, Avg Tokens: `3310.0` (`total: 119160`), Avg Cost: `$0.0020` (`total: $0.0720`) |
+| `docker ps -a --filter label=repomedic.sandbox=true --format "{{.ID}} {{.Status}}"` | `0` | Empty (zero leaked sandbox containers) |
+
+- Provenance: `deterministic_pipeline_baseline` (`scripted-gold-baseline-v1` + `hash-embedding-v1`; estimated USD from `gemini-2.5-flash` pricing — NOT a live LLM solve rate).
+- Cleanup check confirmed `DB_TABLES=13 DB_NONZERO={}`, `REDIS_KEYS=0 []`, and LF line endings (`CR_COUNT=0`) on all modified/generated files (`curated_suite.py`, `benchmark.py`, `test_eval_benchmark_unit.py`, `curated_python_36.json`, `retrieval_ablation.json`, `retrieval_ablation.md`, `e2e_benchmark.json`, `e2e_benchmark.md`).
 
 ### Phase 8.2 Automated 3-Way `Recall@5` Retrieval Ablation (`phase-8/retrieval-ablation-runner`, `apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
 | Command | Exit Code | Result |
@@ -880,8 +906,7 @@
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 8 — Slice 8.3: End-to-End Resolution Benchmark Runner (`Pass@1`, Regression Rate, Latency & Cost)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`evals/README.md`](../evals/README.md)):
+Begin **Phase 8 — Slice 8.4: `/evals` Dashboard Verification, Compose Worker Polish & Final Portfolio `README.md`** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`evals/README.md`](../evals/README.md)):
 
-1. Implement `apps/api/src/repomedic/modules/evals/benchmark.py` and CLI `evals/run_benchmark.py` reporting `Pass@1`, patch success rate, regression rate, median/p95 resolution time, and token/USD cost per issue (persisting optional `EvalRun` rows compatible with `EvalsView`).
-2. Add offline unit tests and live Postgres/Docker integration tests.
-3. Re-run `evals/run_ablation.py` with `GEMINI_API_KEY` + `--provider gemini` when ready to compare dense semantic `gemini-embedding-001` against the `hash-embedding-v1` baseline.
+1. Verify `/evals` dashboard rendering against persisted `EvalRun` rows (both ablation and 36/36 E2E benchmark shapes).
+2. Finalize `evals/README.md`, Compose worker polish (if applicable), and root `README.md` with architecture diagrams, real benchmark tables (clearly labeled with provenance), and reproducible run instructions; run final full quality gates across backend, workers, frontend, and Compose.

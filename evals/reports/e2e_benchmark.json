@@ -1,0 +1,1164 @@
+{
+  "completed_at": "2026-12-27T07:06:51.015647Z",
+  "dataset_name": "repomedic-curated-python-36",
+  "embedding_model": "hash-embedding-v1",
+  "execution_mode": "deterministic_pipeline_baseline",
+  "llm_model": "scripted-gold-baseline-v1",
+  "llm_provider": "deterministic",
+  "per_case": [
+    {
+      "case_id": "ledgerflow-tax-exempt-items",
+      "commit_sha": "6d2d31d9899493d9a3a082fd66bfd13d2aa80e1e",
+      "cost_usd": "0.002000",
+      "duration_seconds": 9.281,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "ledgerflow",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "ledgerflow-discount-divisor",
+      "commit_sha": "d44b02adaede9f47c68149fe273cba4f6caf10c1",
+      "cost_usd": "0.002000",
+      "duration_seconds": 8.203,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "ledgerflow",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "ledgerflow-refund-exact-balance",
+      "commit_sha": "ac66304e3d8fea521942cc416293ad0141749ff2",
+      "cost_usd": "0.002000",
+      "duration_seconds": 7.792,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "ledgerflow",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "ledgerflow-currency-inverted-fx",
+      "commit_sha": "b2a220a071f037dab6f5fea66d97469441c7d5e5",
+      "cost_usd": "0.002000",
+      "duration_seconds": 6.531,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "ledgerflow",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "ledgerflow-aging-due-today",
+      "commit_sha": "aec36ac3e7fd23503df7ab752821a3ef675e7197",
+      "cost_usd": "0.002000",
+      "duration_seconds": 7.032,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "ledgerflow",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "ledgerflow-subtotal-missing-qty",
+      "commit_sha": "08523d25acad7e00b9799879617d900df53b30ae",
+      "cost_usd": "0.002000",
+      "duration_seconds": 7.133,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "ledgerflow",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "cronpulse-step-range-exclusive",
+      "commit_sha": "b11c4b9fdf1f436e9b3fb867315e526fbec1f3da",
+      "cost_usd": "0.002000",
+      "duration_seconds": 7.075,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "cronpulse",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "cronpulse-backoff-exponent",
+      "commit_sha": "bd85723911ab8d2dc75df3293798ae3943619aa4",
+      "cost_usd": "0.002000",
+      "duration_seconds": 10.566,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "cronpulse",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "cronpulse-jitter-unbounded-negative",
+      "commit_sha": "14d396dde723b70050fbc78eef917ef6ef996f72",
+      "cost_usd": "0.002000",
+      "duration_seconds": 7.302,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "cronpulse",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "cronpulse-adjacent-windows-overlap",
+      "commit_sha": "caa23a49775b177af56d9b6eb3f381c7d941b8ea",
+      "cost_usd": "0.002000",
+      "duration_seconds": 7.872,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "cronpulse",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "cronpulse-clamp-ignores-maximum",
+      "commit_sha": "91068ba0c350796bb4b6cff642200391fba2c70e",
+      "cost_usd": "0.002000",
+      "duration_seconds": 8.839,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "cronpulse",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "cronpulse-tz-offset-sign",
+      "commit_sha": "252c0aec277adf35b9a77d16f49c3ddcdefd3b5a",
+      "cost_usd": "0.002000",
+      "duration_seconds": 7.827,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "cronpulse",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "textkit-slug-keeps-trailing-hyphen",
+      "commit_sha": "b2e66d11228f4fd86899e87639c2f5f90c133539",
+      "cost_usd": "0.002000",
+      "duration_seconds": 12.732,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "textkit",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "textkit-truncate-exceeds-limit",
+      "commit_sha": "4ed6579ce9070a311252d2dee242bb4f8f976cc9",
+      "cost_usd": "0.002000",
+      "duration_seconds": 7.935,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "textkit",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "textkit-template-missing-key-silent",
+      "commit_sha": "0767449ff8f7bdf2bc17e09b1e358c404ac3661d",
+      "cost_usd": "0.002000",
+      "duration_seconds": 9.228,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "textkit",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "textkit-csv-inner-quote-escape",
+      "commit_sha": "f353940c65ad249ffbca00a69d87524ba90cea0a",
+      "cost_usd": "0.002000",
+      "duration_seconds": 9.202,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "textkit",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "textkit-markdown-code-fence-heading",
+      "commit_sha": "21b9d36d8c141ed77d83a010fc9d0bc7ed08b9c8",
+      "cost_usd": "0.002000",
+      "duration_seconds": 7.513,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "textkit",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "textkit-tokenizer-duplicates",
+      "commit_sha": "1d603b385bb74101db84c6c6c297cf3f4c207f1d",
+      "cost_usd": "0.002000",
+      "duration_seconds": 6.739,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "textkit",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "pathguard-reject-parent-escape",
+      "commit_sha": "37209db5b3d9ee5676f8e83fd58f5af51d97251a",
+      "cost_usd": "0.002000",
+      "duration_seconds": 6.698,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "pathguard",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "pathguard-glob-case-sensitive",
+      "commit_sha": "de46a88b264938764d7dc0a53d02637cfc971547",
+      "cost_usd": "0.002000",
+      "duration_seconds": 6.572,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "pathguard",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "pathguard-query-drops-empty-values",
+      "commit_sha": "087c3718c688b0fc1c3582bbfd150e6dbde1e031",
+      "cost_usd": "0.002000",
+      "duration_seconds": 6.839,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "pathguard",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "pathguard-mime-tar-gz",
+      "commit_sha": "ab70856738ee90c43d6f056ce59ea085c7de06e6",
+      "cost_usd": "0.002000",
+      "duration_seconds": 6.167,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "pathguard",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "pathguard-url-double-slash",
+      "commit_sha": "5014bf0608c976043d4bfa41d93223f33c1b6f6a",
+      "cost_usd": "0.002000",
+      "duration_seconds": 6.972,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "pathguard",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "pathguard-checksum-uppercase",
+      "commit_sha": "cc294fbf15110b9e6651c7667498016d34f1804b",
+      "cost_usd": "0.002000",
+      "duration_seconds": 7.344,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "pathguard",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "cartengine-reserve-ignores-reserved",
+      "commit_sha": "4de40a92975236f523ef2335295386fefbac7327",
+      "cost_usd": "0.002000",
+      "duration_seconds": 6.538,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "cartengine",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "cartengine-tier-selects-lowest",
+      "commit_sha": "da4215f4e13fcba0885abce324ace9509e9d55ff",
+      "cost_usd": "0.002000",
+      "duration_seconds": 6.586,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "cartengine",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "cartengine-promo-exceeds-100",
+      "commit_sha": "4c6c782dae57df8bc66017ca7d47a1e1f3067093",
+      "cost_usd": "0.002000",
+      "duration_seconds": 7.27,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "cartengine",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "cartengine-shipping-ignores-qty",
+      "commit_sha": "d09a2378b219f33c3645acf868f1432f1cc66244",
+      "cost_usd": "0.002000",
+      "duration_seconds": 6.688,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "cartengine",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "cartengine-tax-exemption-inverted",
+      "commit_sha": "123fda7a4685d7980e50e1e981ae1af7f2f69936",
+      "cost_usd": "0.002000",
+      "duration_seconds": 6.698,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "cartengine",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "cartengine-bundle-loses-remainder-cents",
+      "commit_sha": "0862bfa1aa985c8de114381459bde083cb0422b6",
+      "cost_usd": "0.002000",
+      "duration_seconds": 6.526,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "cartengine",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "statdesk-rolling-drops-last-window",
+      "commit_sha": "7eac1b653e3e0785fb387b5ed1866af8d4db2978",
+      "cost_usd": "0.002000",
+      "duration_seconds": 6.01,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "statdesk",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "statdesk-weighted-mean-divides-by-len",
+      "commit_sha": "5bfd2a6bee4a280307e09a8216d0415d1f61ad5d",
+      "cost_usd": "0.002000",
+      "duration_seconds": 6.021,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "statdesk",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "statdesk-percentile-unsorted-input",
+      "commit_sha": "f9fe457f6713f6aba12436e66f441625cffb935e",
+      "cost_usd": "0.002000",
+      "duration_seconds": 7.208,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "statdesk",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "statdesk-outlier-misses-negative-spike",
+      "commit_sha": "5b392975f4d1434873922fff1ac97c5cdab77f11",
+      "cost_usd": "0.002000",
+      "duration_seconds": 7.927,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "statdesk",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "statdesk-histogram-max-index-error",
+      "commit_sha": "194f402b10aeda81434c00da6cd93826b31d5c80",
+      "cost_usd": "0.002000",
+      "duration_seconds": 6.315,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "statdesk",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    },
+    {
+      "case_id": "statdesk-streak-forgets-reset",
+      "commit_sha": "5d1c39f2cafa20a0ee3bb1da6b9031ed65498e25",
+      "cost_usd": "0.002000",
+      "duration_seconds": 7.657,
+      "fail_to_pass_passed": true,
+      "final_state": "VERIFYING",
+      "introduced_regression": false,
+      "package_name": "statdesk",
+      "pass_to_pass_passed": true,
+      "passed_at_1": true,
+      "patch_static_valid": true,
+      "stage_usage": {
+        "diagnosing": {
+          "cost_usd": "0.000800",
+          "tokens": 1288
+        },
+        "patching": {
+          "cost_usd": "0.001200",
+          "tokens": 2022
+        },
+        "verifying": {
+          "cost_usd": "0.000000",
+          "tokens": 0
+        }
+      },
+      "steps_used": 11,
+      "termination_reason": "verification_passed",
+      "tokens_used": 3310
+    }
+  ],
+  "retrieval_mode": "hybrid",
+  "schema_version": 1,
+  "started_at": "2026-12-27T07:02:18.675779Z",
+  "summary": {
+    "avg_cost_usd": "0.002000",
+    "avg_tokens_per_issue": 3310.0,
+    "by_package": {
+      "cartengine": {
+        "cases": 6.0,
+        "pass_at_1": 1.0,
+        "patch_success_rate": 1.0,
+        "regression_rate": 0.0
+      },
+      "cronpulse": {
+        "cases": 6.0,
+        "pass_at_1": 1.0,
+        "patch_success_rate": 1.0,
+        "regression_rate": 0.0
+      },
+      "ledgerflow": {
+        "cases": 6.0,
+        "pass_at_1": 1.0,
+        "patch_success_rate": 1.0,
+        "regression_rate": 0.0
+      },
+      "pathguard": {
+        "cases": 6.0,
+        "pass_at_1": 1.0,
+        "patch_success_rate": 1.0,
+        "regression_rate": 0.0
+      },
+      "statdesk": {
+        "cases": 6.0,
+        "pass_at_1": 1.0,
+        "patch_success_rate": 1.0,
+        "regression_rate": 0.0
+      },
+      "textkit": {
+        "cases": 6.0,
+        "pass_at_1": 1.0,
+        "patch_success_rate": 1.0,
+        "regression_rate": 0.0
+      }
+    },
+    "cases_evaluated": 36,
+    "embedding_model": "hash-embedding-v1",
+    "execution_mode": "deterministic_pipeline_baseline",
+    "llm_model": "scripted-gold-baseline-v1",
+    "llm_provider": "deterministic",
+    "median_resolution_seconds": 7.171,
+    "p95_resolution_seconds": 9.602,
+    "pass_at_1": 1.0,
+    "passed_count": 36,
+    "patch_success_rate": 1.0,
+    "patched_count": 36,
+    "regression_count": 0,
+    "regression_rate": 0.0,
+    "retrieval_mode": "hybrid",
+    "stage_avg_cost_usd": {
+      "diagnosing": "0.000800",
+      "patching": "0.001200",
+      "verifying": "0.000000"
+    },
+    "stage_avg_tokens": {
+      "diagnosing": 1288.0,
+      "patching": 2022.0,
+      "verifying": 0.0
+    },
+    "state_counts": {
+      "VERIFYING": 36
+    },
+    "total_cost_usd": "0.072000",
+    "total_tokens": 119160
+  }
+}
