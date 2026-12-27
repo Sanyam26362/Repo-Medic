@@ -17,6 +17,7 @@ from repomedic.modules.indexing import (
     EmbeddingTaskType,
     RetrievalError,
     SnapshotCommitMismatchError,
+    build_lexical_tsquery_expression,
     escape_like,
     fuse_rrf_rankings,
     normalize_path_prefix,
@@ -159,3 +160,30 @@ async def test_search_code_embeds_query_before_opening_db_transaction() -> None:
         )
 
     assert events == ["embed_texts", "db_scalar"]
+
+
+def test_build_lexical_tsquery_expression_splitting_sanitization_and_cap() -> None:
+    # snake_case, camelCase, acronyms, stopwords, 1-char tokens, and deduplication.
+    expr = build_lexical_tsquery_expression(
+        "The computeTaxAmount and compute_tax_amount for x in HTTPServerResponse"
+    )
+    assert expr == "compute | tax | amount | http | server | response"
+
+    # tsquery operators and punctuation can never survive into output.
+    injected = build_lexical_tsquery_expression("foo & (bar | !baz):* 'qux' -- alpha; beta/gamma")
+    assert injected == "foo | bar | baz | qux | alpha | beta | gamma"
+    for bad in ("&", "!", "(", ")", ":", "*", "'", ";", "/"):
+        assert bad not in injected
+
+    # Pure punctuation / stopwords / single chars return None.
+    assert build_lexical_tsquery_expression("!!! && || () :* ???") is None
+    assert build_lexical_tsquery_expression("the and of to in a x") is None
+    assert build_lexical_tsquery_expression("   ") is None
+
+    # Enforces max_terms cap preserving first-seen order.
+    many = " ".join(f"term{i:02d}" for i in range(50))
+    capped = build_lexical_tsquery_expression(many, max_terms=5)
+    assert capped == "term00 | term01 | term02 | term03 | term04"
+
+    with pytest.raises(ValueError, match="max_terms must be >= 1"):
+        build_lexical_tsquery_expression("invoice", max_terms=0)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -35,6 +36,133 @@ MAX_TOP_K: int = 50
 MAX_SYMBOL_RESULTS: int = 50
 _MIN_CANDIDATE_POOL: int = 40
 _CANDIDATE_MULTIPLIER: int = 4
+_CAMEL_BOUNDARY_1 = re.compile(r"([a-z0-9])([A-Z])")
+_CAMEL_BOUNDARY_2 = re.compile(r"([A-Z]+)([A-Z][a-z])")
+_LEXICAL_TOKEN_RE = re.compile(r"[a-z0-9]+", re.ASCII)
+_LEXICAL_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "about",
+        "after",
+        "all",
+        "also",
+        "an",
+        "and",
+        "any",
+        "are",
+        "as",
+        "at",
+        "be",
+        "because",
+        "been",
+        "before",
+        "being",
+        "between",
+        "both",
+        "but",
+        "by",
+        "can",
+        "could",
+        "did",
+        "do",
+        "does",
+        "during",
+        "each",
+        "else",
+        "for",
+        "from",
+        "had",
+        "has",
+        "have",
+        "here",
+        "how",
+        "if",
+        "in",
+        "instead",
+        "into",
+        "is",
+        "it",
+        "its",
+        "just",
+        "like",
+        "may",
+        "might",
+        "more",
+        "most",
+        "must",
+        "no",
+        "not",
+        "of",
+        "on",
+        "only",
+        "onto",
+        "or",
+        "other",
+        "our",
+        "over",
+        "same",
+        "should",
+        "so",
+        "some",
+        "such",
+        "than",
+        "that",
+        "the",
+        "their",
+        "then",
+        "there",
+        "these",
+        "they",
+        "this",
+        "those",
+        "through",
+        "to",
+        "under",
+        "upon",
+        "very",
+        "was",
+        "we",
+        "were",
+        "what",
+        "when",
+        "where",
+        "which",
+        "while",
+        "who",
+        "why",
+        "will",
+        "with",
+        "within",
+        "without",
+        "would",
+        "you",
+        "your",
+    }
+)
+
+
+def build_lexical_tsquery_expression(query: str, *, max_terms: int = 32) -> str | None:
+    """Build a safe OR-disjunction PostgreSQL `to_tsquery` string from natural-language/code text.
+
+    Splits on non-alphanumeric separators and camelCase boundaries, removes stopwords and 1-char
+    tokens, keeps strictly ASCII `[a-z0-9]{2,}` tokens, deduplicates preserving order, and caps at
+    `max_terms`. Returns `None` if no safe searchable tokens remain.
+    """
+    if max_terms < 1:
+        raise ValueError(f"max_terms must be >= 1, got {max_terms}")
+    split_camel = _CAMEL_BOUNDARY_1.sub(r"\1 \2", query)
+    split_camel = _CAMEL_BOUNDARY_2.sub(r"\1 \2", split_camel)
+    tokens: list[str] = []
+    seen: set[str] = set()
+    for token in _LEXICAL_TOKEN_RE.findall(split_camel.lower()):
+        if len(token) < 2 or token in _LEXICAL_STOPWORDS or token in seen:
+            continue
+        seen.add(token)
+        tokens.append(token)
+        if len(tokens) >= max_terms:
+            break
+    if not tokens:
+        return None
+    return " | ".join(tokens)
 
 
 class RetrievalError(Exception):
@@ -305,8 +433,12 @@ async def _query_lexical_candidates(
     like_prefix: str | None,
     candidate_limit: int,
 ) -> tuple[list[uuid.UUID], dict[uuid.UUID, _CandidateChunk], dict[uuid.UUID, float]]:
-    ts_query = func.plainto_tsquery("english", query)
-    rank_expr = func.ts_rank_cd(CodeChunk.search_tsv, ts_query).label("lexical_score")
+    lex_expr = build_lexical_tsquery_expression(query)
+    if lex_expr is not None:
+        ts_query = func.to_tsquery("english", lex_expr)
+    else:
+        ts_query = func.plainto_tsquery("english", query)
+    rank_expr = func.ts_rank(CodeChunk.search_tsv, ts_query, 32).label("lexical_score")
     stmt = (
         select(
             CodeChunk.id,

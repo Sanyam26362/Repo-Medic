@@ -6,10 +6,10 @@
 
 ## Current Phase
 
-**Phase 8 In Progress — Slice 8.1 Complete — Ready for Slice 8.2**
+**Phase 8 In Progress — Slice 8.2 Complete — Ready for Slice 8.3**
 
 - Last updated: `2026-12-27`
-- Branch: `phase-8/benchmark-dataset-and-harness` (uncommitted Phase 8 Slice 8.1)
+- Branch: `phase-8/retrieval-ablation-runner` (uncommitted Phase 8 Slice 8.2)
 
 ---
 
@@ -289,6 +289,15 @@
 - [x] Created `evals/build_datasets.py` CLI (`--verify`, `--regenerate`, `--materialize-dir`) and exported all public dataset/curated symbols from `apps/api/src/repomedic/modules/evals/__init__.py`
 - [x] Added offline unit tests (`apps/api/tests/test_eval_datasets.py`, 17 tests) and live Docker sandbox integration tests (`apps/api/tests/test_eval_datasets_integration.py`, 7 `@pytest.mark.integration` tests proving `TwoStageVerifier` + `DockerSandboxAdapter` pass on 1 representative case per package and fail when `gold_patch` is omitted, with zero leaked containers)
 
+### Part 32 — Phase 8.2 Automated 3-Way `Recall@5` Retrieval Ablation Harness & Checked-In Report
+- [x] Implemented `apps/api/src/repomedic/modules/evals/ablation.py`: frozen Pydantic v2 (`extra="forbid"`) models (`CaseRetrievalResult`, `ModeAblationSummary` with `EvalsView`-compatible `.to_eval_run_metrics(...)`, `AblationReport`), blind `build_retrieval_query` (strictly `issue_title` + `issue_body`), `score_case_retrieval` (exact file + exact/qualified-suffix symbol matching within `top_k`), deterministic `percentile`, `aggregate_mode_metrics` (with per-package rollups & `degraded_cases`), `render_ablation_markdown` (with embedding provenance note), `save_ablation_json`/`save_ablation_markdown` (LF), async `run_retrieval_ablation` (indexes each case once at exact pinned `commit_sha`, short per-query DB sessions, deletes temp `eval-ablation-<short_uuid>` `Repository` rows in `finally` unless `keep_snapshots=True`), and `persist_ablation_eval_runs`
+- [x] Fixed circular import (`evals/__init__.py` → `evals/ablation.py` → `indexing/retrieval.py` → `evals/models.py`) by keeping `indexing.embeddings`/`indexing.retrieval` type imports under `TYPE_CHECKING` with lazy runtime imports inside `run_retrieval_ablation`
+- [x] Exported all public ablation symbols from `apps/api/src/repomedic/modules/evals/__init__.py`
+- [x] Created CLI runner `evals/run_ablation.py` (`--dataset`, `--limit`, `--provider {auto,hash,gemini}`, `--top-k`, `--rrf-k`, `--output-json`, `--output-md`, `--persist`, `--keep-snapshots`; defaults leave local DB clean)
+- [x] Ran 36-case live PostgreSQL 16 + `pgvector` ablation (`hash-embedding-v1`, `top_k=5`, `rrf_k=60`) and checked in `evals/reports/retrieval_ablation.json` and `evals/reports/retrieval_ablation.md`
+- [x] **Lexical OR-Disjunction Fix (`retrieval.py` & `indexing/__init__.py`):** Added and exported `build_lexical_tsquery_expression(query, *, max_terms=32)` (splits non-alphanumeric & camelCase boundaries, strips stopwords/1-char tokens, keeps strictly ASCII `[a-z0-9]{2,}`, deduplicates preserving order, caps at `max_terms`, returns `" | ".join(tokens)` or `None`). Updated `_query_lexical_candidates` to use `func.to_tsquery("english", expr)` (falling back to `plainto_tsquery` when `expr is None`) and `func.ts_rank(CodeChunk.search_tsv, ts_query, 32)`. Added offline & live Postgres tests (`test_retrieval_rrf.py`, `test_retrieval_integration.py`, strengthened `test_eval_ablation_integration.py`) and regenerated `evals/reports/retrieval_ablation.{json,md}`: `lexical` jumped from `0.0% (0/36)` to **`94.4%` R@1 / `100.0%` File R@5 (`36/36`) / `100.0%` Symbol R@5 (`36/36`) / `0.968` MRR@5**, and `hybrid` jumped from `58.3%` R@1 / `0.759` MRR@5 to **`86.1%` R@1 / `100.0%` File & Symbol R@5 (`36/36`) / `0.921` MRR@5**.
+- [x] Added offline unit tests (`apps/api/tests/test_eval_ablation_unit.py`, 4 tests) and live PostgreSQL 16 + `pgvector` integration test (`apps/api/tests/test_eval_ablation_integration.py`, 1 test covering 6-case 3-way run, `lexical recall_at_5 > 0.0`, automatic cleanup, `persist_ablation_eval_runs`, FastAPI `GET /api/evals`, and teardown)
+
 ---
 
 ## Files Created / Modified
@@ -383,6 +392,20 @@
 ---
 
 ## Verification Commands Run & Results
+
+### Phase 8.2 Automated 3-Way `Recall@5` Retrieval Ablation (`phase-8/retrieval-ablation-runner`, `apps/api`, `DATABASE_URL` on `localhost:5435`, `REDIS_URL` on `localhost:6381`)
+| Command | Exit Code | Result |
+| :--- | :---: | :--- |
+| `.\.venv\Scripts\alembic.exe check` | `0` | `No new upgrade operations detected.` |
+| `.\.venv\Scripts\ruff.exe check src tests alembic ..\workers ..\..\evals` | `0` | `All checks passed!` |
+| `.\.venv\Scripts\mypy.exe src tests` | `0` | `Success: no issues found in 122 source files` |
+| `.\.venv\Scripts\mypy.exe ..\workers` | `0` | `Success: no issues found in 2 source files` |
+| `.\.venv\Scripts\pytest.exe -v tests/test_retrieval_rrf.py tests/test_retrieval_integration.py tests/test_eval_ablation_unit.py tests/test_eval_ablation_integration.py` | `0` | `23 passed in 15.31s` |
+| `.\.venv\Scripts\pytest.exe -q -m "not integration"` | `0` | `645 passed, 116 deselected in 23.07s` |
+| `.\.venv\Scripts\python.exe ..\..\evals\run_ablation.py` (36 curated cases, `hash-embedding-v1`, post-lexical-fix) | `0` | `vector`: `58.3%` R@1 / `100.0%` R@5 (`36/36`) / `97.2%` Sym R@5 (`35/36`) / `0.759` MRR@5 (`5.3`/`6.8` ms); `lexical`: `94.4%` R@1 / `100.0%` R@5 (`36/36`) / `100.0%` Sym R@5 (`36/36`) / `0.968` MRR@5 (`4.9`/`6.8` ms); `hybrid`: `86.1%` R@1 / `100.0%` R@5 (`36/36`) / `100.0%` Sym R@5 (`36/36`) / `0.921` MRR@5 (`6.7`/`7.9` ms) |
+
+- Cleanup check confirmed `DB_TABLES=13 DB_NONZERO={}`, `REDIS_KEYS=0 []`, and LF line endings (`CR_COUNT=0`) on all modified/generated files (`retrieval.py`, `indexing/__init__.py`, `test_retrieval_rrf.py`, `test_retrieval_integration.py`, `test_eval_ablation_integration.py`, `evals/reports/retrieval_ablation.json`, `evals/reports/retrieval_ablation.md`, plus all Slice 8.2 files).
+- Embedding provenance: `hash-embedding-v1` (deterministic offline 768-dim token-hashing provider; no `GEMINI_API_KEY` configured). Re-run with `GEMINI_API_KEY` and `--provider gemini` to measure dense semantic `gemini-embedding-001`.
 
 ### Phase 8.1 Benchmark Dataset Contracts, Curated 36-Issue Suite & SWE-bench Lite Subset (`phase-8/benchmark-dataset-and-harness`, `apps/api`, Docker Engine `29.8.0`)
 | Command | Exit Code | Result |
@@ -857,8 +880,8 @@
 
 ## Exact Next Task for Next Agent
 
-Begin **Phase 8 — Slice 8.2: Automated 3-Way `Recall@5` Retrieval Ablation Runner** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`evals/README.md`](../evals/README.md)):
+Begin **Phase 8 — Slice 8.3: End-to-End Resolution Benchmark Runner (`Pass@1`, Regression Rate, Latency & Cost)** (see [`PHASES.md`](PHASES.md), [`SPEC.md`](SPEC.md), and [`evals/README.md`](../evals/README.md)):
 
-1. Implement `apps/api/src/repomedic/modules/evals/ablation.py` (comparing `vector`-only vs `lexical`-only vs `hybrid` AST+RRF on the checked-in `curated_python_36.json` dataset using exact pinned `commit_sha`s and `ground_truth_files` / `ground_truth_symbols`).
-2. Add CLI runner `evals/run_ablation.py` producing reproducible structured JSON/Markdown `Recall@5` reports (and optionally persisting summary rows to `eval_runs`).
-3. Add offline unit tests and live PostgreSQL 16 + `pgvector` integration tests verifying deterministic 3-way ablation metrics.
+1. Implement `apps/api/src/repomedic/modules/evals/benchmark.py` and CLI `evals/run_benchmark.py` reporting `Pass@1`, patch success rate, regression rate, median/p95 resolution time, and token/USD cost per issue (persisting optional `EvalRun` rows compatible with `EvalsView`).
+2. Add offline unit tests and live Postgres/Docker integration tests.
+3. Re-run `evals/run_ablation.py` with `GEMINI_API_KEY` + `--provider gemini` when ready to compare dense semantic `gemini-embedding-001` against the `hash-embedding-v1` baseline.

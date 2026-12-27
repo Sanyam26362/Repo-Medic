@@ -1,0 +1,3309 @@
+{
+  "completed_at": "2026-12-27T06:46:52.809612Z",
+  "dataset_name": "repomedic-curated-python-36",
+  "embedding_model": "hash-embedding-v1",
+  "per_case": {
+    "hybrid": [
+      {
+        "case_id": "ledgerflow-tax-exempt-items",
+        "commit_sha": "6d2d31d9899493d9a3a082fd66bfd13d2aa80e1e",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 7.288,
+        "package_name": "ledgerflow",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/ledgerflow/totals.py",
+          "src/ledgerflow/totals.py",
+          "src/ledgerflow/reporting.py",
+          "tests/test_totals.py",
+          "src/ledgerflow/models.py"
+        ],
+        "retrieved_symbols": [
+          "src.ledgerflow.totals.compute_tax_amount",
+          "src.ledgerflow.totals.compute_subtotal",
+          "src.ledgerflow.reporting.summarize_invoice_skus",
+          "tests.test_totals.test_subtotal_multiple_items",
+          "src.ledgerflow.models.LineItem"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "ledgerflow-discount-divisor",
+        "commit_sha": "d44b02adaede9f47c68149fe273cba4f6caf10c1",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 7.893,
+        "package_name": "ledgerflow",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/ledgerflow/discounts.py",
+          "src/ledgerflow/currency.py",
+          "src/ledgerflow/discounts.py",
+          "src/ledgerflow/discounts.py",
+          "tests/test_refunds.py"
+        ],
+        "retrieved_symbols": [
+          "src.ledgerflow.discounts.apply_percentage_discount",
+          "src.ledgerflow.currency.convert_currency",
+          "src.ledgerflow.discounts.apply_flat_credit",
+          "src.ledgerflow.discounts",
+          "tests.test_refunds.test_remaining_balance"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "ledgerflow-refund-exact-balance",
+        "commit_sha": "ac66304e3d8fea521942cc416293ad0141749ff2",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.68,
+        "package_name": "ledgerflow",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/ledgerflow/refunds.py",
+          "src/ledgerflow/refunds.py",
+          "tests/test_refunds.py",
+          "src/ledgerflow/refunds.py",
+          "src/ledgerflow/errors.py"
+        ],
+        "retrieved_symbols": [
+          "src.ledgerflow.refunds.validate_refund_amount",
+          "src.ledgerflow.refunds.calculate_refundable_balance",
+          "tests.test_refunds.test_remaining_balance",
+          "src.ledgerflow.refunds",
+          "src.ledgerflow.errors.RefundError"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "ledgerflow-currency-inverted-fx",
+        "commit_sha": "b2a220a071f037dab6f5fea66d97469441c7d5e5",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 7.081,
+        "package_name": "ledgerflow",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/ledgerflow/currency.py",
+          "src/ledgerflow/models.py",
+          "src/ledgerflow/reporting.py",
+          "src/ledgerflow/currency.py",
+          "src/ledgerflow/totals.py"
+        ],
+        "retrieved_symbols": [
+          "src.ledgerflow.currency.convert_currency",
+          "src.ledgerflow.models.Invoice",
+          "src.ledgerflow.reporting.format_money",
+          "src.ledgerflow.currency",
+          "src.ledgerflow.totals.compute_tax_amount"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "ledgerflow-aging-due-today",
+        "commit_sha": "aec36ac3e7fd23503df7ab752821a3ef675e7197",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.42,
+        "package_name": "ledgerflow",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/ledgerflow/aging.py",
+          "src/ledgerflow/aging.py",
+          "src/ledgerflow/models.py",
+          "tests/test_aging_and_currency.py",
+          "src/ledgerflow/aging.py"
+        ],
+        "retrieved_symbols": [
+          "src.ledgerflow.aging.classify_aging_bucket",
+          "src.ledgerflow.aging.is_past_due",
+          "src.ledgerflow.models.Invoice",
+          "tests.test_aging_and_currency.test_past_due_and_format",
+          "src.ledgerflow.aging"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "ledgerflow-subtotal-missing-qty",
+        "commit_sha": "08523d25acad7e00b9799879617d900df53b30ae",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 3,
+        "file_recall_at_1": 0.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 7.263,
+        "package_name": "ledgerflow",
+        "reciprocal_rank": 0.333333,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "tests/test_totals.py",
+          "src/ledgerflow/models.py",
+          "src/ledgerflow/totals.py",
+          "src/ledgerflow/totals.py",
+          "tests/test_aging_and_currency.py"
+        ],
+        "retrieved_symbols": [
+          "tests.test_totals.test_subtotal_multiple_items",
+          "src.ledgerflow.models.LineItem",
+          "src.ledgerflow.totals.compute_subtotal",
+          "src.ledgerflow.totals.compute_tax_amount",
+          "tests.test_aging_and_currency.test_past_due_and_format"
+        ],
+        "symbol_hit_rank": 3,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cronpulse-step-range-exclusive",
+        "commit_sha": "b11c4b9fdf1f436e9b3fb867315e526fbec1f3da",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 2,
+        "file_recall_at_1": 0.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.333,
+        "package_name": "cronpulse",
+        "reciprocal_rank": 0.5,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/cronpulse/jitter.py",
+          "src/cronpulse/parser.py",
+          "src/cronpulse/__init__.py",
+          "tests/test_windows.py",
+          "src/cronpulse/tz.py"
+        ],
+        "retrieved_symbols": [
+          "src.cronpulse.jitter.apply_bounded_jitter",
+          "src.cronpulse.parser.parse_step_range",
+          "src.cronpulse",
+          "tests.test_windows.test_window_duration",
+          "src.cronpulse.tz.shift_to_utc_offset"
+        ],
+        "symbol_hit_rank": 2,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cronpulse-backoff-exponent",
+        "commit_sha": "bd85723911ab8d2dc75df3293798ae3943619aa4",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.428,
+        "package_name": "cronpulse",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/cronpulse/backoff.py",
+          "tests/test_backoff.py",
+          "src/cronpulse/models.py",
+          "src/cronpulse/jitter.py",
+          "src/cronpulse/windows.py"
+        ],
+        "retrieved_symbols": [
+          "src.cronpulse.backoff.compute_backoff_delay",
+          "tests.test_backoff.test_backoff_cap",
+          "src.cronpulse.models.RetryPolicy",
+          "src.cronpulse.jitter.apply_bounded_jitter",
+          "src.cronpulse.windows.window_duration_seconds"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cronpulse-jitter-unbounded-negative",
+        "commit_sha": "14d396dde723b70050fbc78eef917ef6ef996f72",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 7.96,
+        "package_name": "cronpulse",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/cronpulse/jitter.py",
+          "src/cronpulse/backoff.py",
+          "tests/test_windows.py",
+          "src/cronpulse/tz.py",
+          "tests/test_parser.py"
+        ],
+        "retrieved_symbols": [
+          "src.cronpulse.jitter.apply_bounded_jitter",
+          "src.cronpulse.backoff.compute_backoff_delay",
+          "tests.test_windows.test_window_duration",
+          "src.cronpulse.tz.shift_to_utc_offset",
+          "tests.test_parser.test_parse_single_value"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cronpulse-adjacent-windows-overlap",
+        "commit_sha": "caa23a49775b177af56d9b6eb3f381c7d941b8ea",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 7.35,
+        "package_name": "cronpulse",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/cronpulse/windows.py",
+          "tests/test_windows.py",
+          "src/cronpulse/windows.py",
+          "src/cronpulse/models.py",
+          "tests/test_windows.py"
+        ],
+        "retrieved_symbols": [
+          "src.cronpulse.windows.windows_overlap",
+          "tests.test_windows.test_window_duration",
+          "src.cronpulse.windows",
+          "src.cronpulse.models.JobWindow",
+          "tests.test_windows"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cronpulse-clamp-ignores-maximum",
+        "commit_sha": "91068ba0c350796bb4b6cff642200391fba2c70e",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.995,
+        "package_name": "cronpulse",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/cronpulse/clamp.py",
+          "src/cronpulse/windows.py",
+          "src/cronpulse/backoff.py",
+          "src/cronpulse/parser.py",
+          "src/cronpulse/models.py"
+        ],
+        "retrieved_symbols": [
+          "src.cronpulse.clamp.clamp_interval_seconds",
+          "src.cronpulse.windows.window_duration_seconds",
+          "src.cronpulse.backoff.compute_backoff_delay",
+          "src.cronpulse.parser.parse_step_range",
+          "src.cronpulse.models.RetryPolicy"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cronpulse-tz-offset-sign",
+        "commit_sha": "252c0aec277adf35b9a77d16f49c3ddcdefd3b5a",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 7.881,
+        "package_name": "cronpulse",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/cronpulse/tz.py",
+          "tests/test_tz_and_clamp.py",
+          "src/cronpulse/tz.py",
+          "tests/test_windows.py",
+          "src/cronpulse/jitter.py"
+        ],
+        "retrieved_symbols": [
+          "src.cronpulse.tz.shift_to_utc_offset",
+          "tests.test_tz_and_clamp.test_format_iso_utc",
+          "src.cronpulse.tz",
+          "tests.test_windows.test_window_duration",
+          "src.cronpulse.jitter.apply_bounded_jitter"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "textkit-slug-keeps-trailing-hyphen",
+        "commit_sha": "b2e66d11228f4fd86899e87639c2f5f90c133539",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 3,
+        "file_recall_at_1": 0.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.919,
+        "package_name": "textkit",
+        "reciprocal_rank": 0.333333,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "tests/test_slugs.py",
+          "tests/test_slugs.py",
+          "src/textkit/slugs.py",
+          "src/textkit/__init__.py",
+          "src/textkit/slugs.py"
+        ],
+        "retrieved_symbols": [
+          "tests.test_slugs.test_slugify_basic",
+          "tests.test_slugs",
+          "src.textkit.slugs",
+          "src.textkit",
+          "src.textkit.slugs.slugify_title"
+        ],
+        "symbol_hit_rank": 5,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "textkit-truncate-exceeds-limit",
+        "commit_sha": "4ed6579ce9070a311252d2dee242bb4f8f976cc9",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 7.561,
+        "package_name": "textkit",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/textkit/truncate.py",
+          "src/textkit/csv_rows.py",
+          "src/textkit/whitespace.py",
+          "src/textkit/markdown.py",
+          "src/textkit/truncate.py"
+        ],
+        "retrieved_symbols": [
+          "src.textkit.truncate.truncate_words",
+          "src.textkit.csv_rows.format_csv_row",
+          "src.textkit.whitespace.collapse_blank_lines",
+          "src.textkit.markdown.extract_headings",
+          "src.textkit.truncate"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "textkit-template-missing-key-silent",
+        "commit_sha": "0767449ff8f7bdf2bc17e09b1e358c404ac3661d",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.332,
+        "package_name": "textkit",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/textkit/templates.py",
+          "tests/test_templates_csv.py",
+          "src/textkit/errors.py",
+          "src/textkit/truncate.py",
+          "src/textkit/whitespace.py"
+        ],
+        "retrieved_symbols": [
+          "src.textkit.templates.render_template",
+          "tests.test_templates_csv.test_basic_render_and_csv",
+          "src.textkit.errors.TextFormatError",
+          "src.textkit.truncate.truncate_words",
+          "src.textkit.whitespace.collapse_blank_lines"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "textkit-csv-inner-quote-escape",
+        "commit_sha": "f353940c65ad249ffbca00a69d87524ba90cea0a",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.943,
+        "package_name": "textkit",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/textkit/csv_rows.py",
+          "tests/test_templates_csv.py",
+          "src/textkit/csv_rows.py",
+          "tests/test_templates_csv.py",
+          "src/textkit/tokenizer.py"
+        ],
+        "retrieved_symbols": [
+          "src.textkit.csv_rows.format_csv_row",
+          "tests.test_templates_csv.test_basic_render_and_csv",
+          "src.textkit.csv_rows",
+          "tests.test_templates_csv",
+          "src.textkit.tokenizer.tokenize_search_terms"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "textkit-markdown-code-fence-heading",
+        "commit_sha": "21b9d36d8c141ed77d83a010fc9d0bc7ed08b9c8",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.179,
+        "package_name": "textkit",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/textkit/markdown.py",
+          "tests/test_markdown_tokens.py",
+          "tests/test_markdown_tokens.py",
+          "src/textkit/whitespace.py",
+          "src/textkit/markdown.py"
+        ],
+        "retrieved_symbols": [
+          "src.textkit.markdown.extract_headings",
+          "tests.test_markdown_tokens.test_heading_and_blank_lines",
+          "tests.test_markdown_tokens",
+          "src.textkit.whitespace.collapse_blank_lines",
+          "src.textkit.markdown"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "textkit-tokenizer-duplicates",
+        "commit_sha": "1d603b385bb74101db84c6c6c297cf3f4c207f1d",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.269,
+        "package_name": "textkit",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/textkit/tokenizer.py",
+          "src/textkit/tokenizer.py",
+          "src/textkit/whitespace.py",
+          "src/textkit/truncate.py",
+          "tests/test_markdown_tokens.py"
+        ],
+        "retrieved_symbols": [
+          "src.textkit.tokenizer.tokenize_search_terms",
+          "src.textkit.tokenizer",
+          "src.textkit.whitespace.collapse_blank_lines",
+          "src.textkit.truncate.truncate_words",
+          "tests.test_markdown_tokens"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "pathguard-reject-parent-escape",
+        "commit_sha": "37209db5b3d9ee5676f8e83fd58f5af51d97251a",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.103,
+        "package_name": "pathguard",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/pathguard/normalize.py",
+          "src/pathguard/__init__.py",
+          "src/pathguard/normalize.py",
+          "src/pathguard/errors.py",
+          "src/pathguard/globs.py"
+        ],
+        "retrieved_symbols": [
+          "src.pathguard.normalize.normalize_rel_path",
+          "src.pathguard",
+          "src.pathguard.normalize",
+          "src.pathguard.errors.PathGuardError",
+          "src.pathguard.globs.matches_protected_glob"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "pathguard-glob-case-sensitive",
+        "commit_sha": "de46a88b264938764d7dc0a53d02637cfc971547",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.748,
+        "package_name": "pathguard",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/pathguard/globs.py",
+          "src/pathguard/normalize.py",
+          "tests/test_globs.py",
+          "src/pathguard/urls.py",
+          "src/pathguard/__init__.py"
+        ],
+        "retrieved_symbols": [
+          "src.pathguard.globs.matches_protected_glob",
+          "src.pathguard.normalize.normalize_rel_path",
+          "tests.test_globs.test_exact_match",
+          "src.pathguard.urls.join_url_path",
+          "src.pathguard"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "pathguard-query-drops-empty-values",
+        "commit_sha": "087c3718c688b0fc1c3582bbfd150e6dbde1e031",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 2,
+        "file_recall_at_1": 0.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.137,
+        "package_name": "pathguard",
+        "reciprocal_rank": 0.5,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/pathguard/normalize.py",
+          "src/pathguard/querystring.py",
+          "src/pathguard/querystring.py",
+          "src/pathguard/globs.py",
+          "src/pathguard/urls.py"
+        ],
+        "retrieved_symbols": [
+          "src.pathguard.normalize.normalize_rel_path",
+          "src.pathguard.querystring.parse_query_params",
+          "src.pathguard.querystring",
+          "src.pathguard.globs.matches_protected_glob",
+          "src.pathguard.urls.join_url_path"
+        ],
+        "symbol_hit_rank": 2,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "pathguard-mime-tar-gz",
+        "commit_sha": "ab70856738ee90c43d6f056ce59ea085c7de06e6",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.195,
+        "package_name": "pathguard",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/pathguard/mime.py",
+          "tests/test_urls_mime.py",
+          "src/pathguard/mime.py",
+          "tests/test_urls_mime.py",
+          "src/pathguard/normalize.py"
+        ],
+        "retrieved_symbols": [
+          "src.pathguard.mime.detect_mime_type",
+          "tests.test_urls_mime",
+          "src.pathguard.mime",
+          "tests.test_urls_mime.test_basic_mime_and_url",
+          "src.pathguard.normalize.normalize_rel_path"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "pathguard-url-double-slash",
+        "commit_sha": "5014bf0608c976043d4bfa41d93223f33c1b6f6a",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.013,
+        "package_name": "pathguard",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/pathguard/urls.py",
+          "tests/test_urls_mime.py",
+          "src/pathguard/urls.py",
+          "src/pathguard/errors.py",
+          "src/pathguard/__init__.py"
+        ],
+        "retrieved_symbols": [
+          "src.pathguard.urls.join_url_path",
+          "tests.test_urls_mime.test_basic_mime_and_url",
+          "src.pathguard.urls",
+          "src.pathguard.errors.PathGuardError",
+          "src.pathguard"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "pathguard-checksum-uppercase",
+        "commit_sha": "cc294fbf15110b9e6651c7667498016d34f1804b",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 7.447,
+        "package_name": "pathguard",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/pathguard/checksum.py",
+          "src/pathguard/checksum.py",
+          "src/pathguard/checksum.py",
+          "tests/test_checksum_headers.py",
+          "tests/test_globs.py"
+        ],
+        "retrieved_symbols": [
+          "src.pathguard.checksum.verify_sha256_hex",
+          "src.pathguard.checksum",
+          "src.pathguard.checksum.compute_manifest_line",
+          "tests.test_checksum_headers.test_verify_and_download_name",
+          "tests.test_globs.test_exact_match"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cartengine-reserve-ignores-reserved",
+        "commit_sha": "4de40a92975236f523ef2335295386fefbac7327",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.235,
+        "package_name": "cartengine",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/cartengine/inventory.py",
+          "tests/test_inventory.py",
+          "tests/test_inventory.py",
+          "src/cartengine/inventory.py",
+          "src/cartengine/pricing.py"
+        ],
+        "retrieved_symbols": [
+          "src.cartengine.inventory.reserve_stock",
+          "tests.test_inventory",
+          "tests.test_inventory.test_reserve_basic",
+          "src.cartengine.inventory",
+          "src.cartengine.pricing.select_tier_price"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cartengine-tier-selects-lowest",
+        "commit_sha": "da4215f4e13fcba0885abce324ace9509e9d55ff",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 2,
+        "file_recall_at_1": 0.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.675,
+        "package_name": "cartengine",
+        "reciprocal_rank": 0.5,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "tests/test_pricing.py",
+          "src/cartengine/pricing.py",
+          "src/cartengine/shipping.py",
+          "tests/test_pricing.py",
+          "src/cartengine/bundles.py"
+        ],
+        "retrieved_symbols": [
+          "tests.test_pricing.test_tier_select",
+          "src.cartengine.pricing.select_tier_price",
+          "src.cartengine.shipping.shipping_cost_for_weight",
+          "tests.test_pricing",
+          "src.cartengine.bundles.split_bundle_price"
+        ],
+        "symbol_hit_rank": 2,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cartengine-promo-exceeds-100",
+        "commit_sha": "4c6c782dae57df8bc66017ca7d47a1e1f3067093",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.975,
+        "package_name": "cartengine",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/cartengine/promos.py",
+          "src/cartengine/models.py",
+          "src/cartengine/taxes.py",
+          "src/cartengine/bundles.py",
+          "src/cartengine/taxes.py"
+        ],
+        "retrieved_symbols": [
+          "src.cartengine.promos.compute_effective_discount_percent",
+          "src.cartengine.models.PromoCode",
+          "src.cartengine.taxes.compute_cart_tax",
+          "src.cartengine.bundles.split_bundle_price",
+          "src.cartengine.taxes"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cartengine-shipping-ignores-qty",
+        "commit_sha": "d09a2378b219f33c3645acf868f1432f1cc66244",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.233,
+        "package_name": "cartengine",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/cartengine/shipping.py",
+          "tests/test_shipping_taxes.py",
+          "src/cartengine/models.py",
+          "src/cartengine/shipping.py",
+          "tests/test_shipping_taxes.py"
+        ],
+        "retrieved_symbols": [
+          "src.cartengine.shipping.total_shipping_weight_grams",
+          "tests.test_shipping_taxes.test_shipping_band",
+          "src.cartengine.models.CartItem",
+          "src.cartengine.shipping.shipping_cost_for_weight",
+          "tests.test_shipping_taxes"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cartengine-tax-exemption-inverted",
+        "commit_sha": "123fda7a4685d7980e50e1e981ae1af7f2f69936",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 7.918,
+        "package_name": "cartengine",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/cartengine/taxes.py",
+          "src/cartengine/models.py",
+          "src/cartengine/taxes.py",
+          "src/cartengine/shipping.py",
+          "src/cartengine/models.py"
+        ],
+        "retrieved_symbols": [
+          "src.cartengine.taxes.compute_cart_tax",
+          "src.cartengine.models.CartItem",
+          "src.cartengine.taxes",
+          "src.cartengine.shipping.total_shipping_weight_grams",
+          "src.cartengine.models"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cartengine-bundle-loses-remainder-cents",
+        "commit_sha": "0862bfa1aa985c8de114381459bde083cb0422b6",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 7.712,
+        "package_name": "cartengine",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/cartengine/bundles.py",
+          "tests/test_bundles_catalog.py",
+          "src/cartengine/shipping.py",
+          "tests/test_pricing.py",
+          "src/cartengine/bundles.py"
+        ],
+        "retrieved_symbols": [
+          "src.cartengine.bundles.split_bundle_price",
+          "tests.test_bundles_catalog.test_even_bundle_and_sku",
+          "src.cartengine.shipping.total_shipping_weight_grams",
+          "tests.test_pricing.test_tier_select",
+          "src.cartengine.bundles"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "statdesk-rolling-drops-last-window",
+        "commit_sha": "7eac1b653e3e0785fb387b5ed1866af8d4db2978",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.653,
+        "package_name": "statdesk",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/statdesk/averages.py",
+          "tests/test_averages.py",
+          "src/statdesk/averages.py",
+          "tests/test_averages.py",
+          "src/statdesk/streaks.py"
+        ],
+        "retrieved_symbols": [
+          "src.statdesk.averages.rolling_average",
+          "tests.test_averages.test_rolling_single",
+          "src.statdesk.averages",
+          "tests.test_averages",
+          "src.statdesk.streaks.longest_passing_streak"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "statdesk-weighted-mean-divides-by-len",
+        "commit_sha": "5bfd2a6bee4a280307e09a8216d0415d1f61ad5d",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.285,
+        "package_name": "statdesk",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/statdesk/averages.py",
+          "src/statdesk/outliers.py",
+          "src/statdesk/averages.py",
+          "src/statdesk/streaks.py",
+          "src/statdesk/__init__.py"
+        ],
+        "retrieved_symbols": [
+          "src.statdesk.averages.weighted_mean",
+          "src.statdesk.outliers.detect_zscore_outliers",
+          "src.statdesk.averages.rolling_average",
+          "src.statdesk.streaks.longest_passing_streak",
+          "src.statdesk"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "statdesk-percentile-unsorted-input",
+        "commit_sha": "f9fe457f6713f6aba12436e66f441625cffb935e",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 7.413,
+        "package_name": "statdesk",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/statdesk/percentiles.py",
+          "src/statdesk/streaks.py",
+          "src/statdesk/averages.py",
+          "src/statdesk/histogram.py",
+          "src/statdesk/percentiles.py"
+        ],
+        "retrieved_symbols": [
+          "src.statdesk.percentiles.compute_percentile",
+          "src.statdesk.streaks.longest_passing_streak",
+          "src.statdesk.averages.rolling_average",
+          "src.statdesk.histogram.build_histogram",
+          "src.statdesk.percentiles"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "statdesk-outlier-misses-negative-spike",
+        "commit_sha": "5b392975f4d1434873922fff1ac97c5cdab77f11",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.678,
+        "package_name": "statdesk",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/statdesk/outliers.py",
+          "src/statdesk/outliers.py",
+          "src/statdesk/percentiles.py",
+          "src/statdesk/streaks.py",
+          "tests/test_outliers_histogram.py"
+        ],
+        "retrieved_symbols": [
+          "src.statdesk.outliers",
+          "src.statdesk.outliers.detect_zscore_outliers",
+          "src.statdesk.percentiles.compute_percentile",
+          "src.statdesk.streaks.longest_passing_streak",
+          "tests.test_outliers_histogram.test_constant_series_no_outliers"
+        ],
+        "symbol_hit_rank": 2,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "statdesk-histogram-max-index-error",
+        "commit_sha": "194f402b10aeda81434c00da6cd93826b31d5c80",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.586,
+        "package_name": "statdesk",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/statdesk/histogram.py",
+          "src/statdesk/averages.py",
+          "src/statdesk/errors.py",
+          "src/statdesk/outliers.py",
+          "src/statdesk/histogram.py"
+        ],
+        "retrieved_symbols": [
+          "src.statdesk.histogram.build_histogram",
+          "src.statdesk.averages.rolling_average",
+          "src.statdesk.errors.MetricError",
+          "src.statdesk.outliers.detect_zscore_outliers",
+          "src.statdesk.histogram"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "statdesk-streak-forgets-reset",
+        "commit_sha": "5d1c39f2cafa20a0ee3bb1da6b9031ed65498e25",
+        "degraded_to_lexical": false,
+        "effective_mode": "hybrid",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 7.116,
+        "package_name": "statdesk",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "hybrid",
+        "retrieved_files": [
+          "src/statdesk/streaks.py",
+          "tests/test_streaks_summary.py",
+          "src/statdesk/averages.py",
+          "tests/test_streaks_summary.py",
+          "src/statdesk/histogram.py"
+        ],
+        "retrieved_symbols": [
+          "src.statdesk.streaks.longest_passing_streak",
+          "tests.test_streaks_summary.test_empty_streak_and_spread",
+          "src.statdesk.averages.weighted_mean",
+          "tests.test_streaks_summary",
+          "src.statdesk.histogram.build_histogram"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      }
+    ],
+    "lexical": [
+      {
+        "case_id": "ledgerflow-tax-exempt-items",
+        "commit_sha": "6d2d31d9899493d9a3a082fd66bfd13d2aa80e1e",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 8.196,
+        "package_name": "ledgerflow",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/ledgerflow/totals.py",
+          "src/ledgerflow/totals.py",
+          "src/ledgerflow/refunds.py",
+          "src/ledgerflow/discounts.py",
+          "src/ledgerflow/reporting.py"
+        ],
+        "retrieved_symbols": [
+          "src.ledgerflow.totals.compute_tax_amount",
+          "src.ledgerflow.totals.compute_subtotal",
+          "src.ledgerflow.refunds.calculate_refundable_balance",
+          "src.ledgerflow.discounts.apply_flat_credit",
+          "src.ledgerflow.reporting.summarize_invoice_skus"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "ledgerflow-discount-divisor",
+        "commit_sha": "d44b02adaede9f47c68149fe273cba4f6caf10c1",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.13,
+        "package_name": "ledgerflow",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/ledgerflow/discounts.py",
+          "src/ledgerflow/currency.py",
+          "src/ledgerflow/discounts.py",
+          "src/ledgerflow/refunds.py",
+          "src/ledgerflow/refunds.py"
+        ],
+        "retrieved_symbols": [
+          "src.ledgerflow.discounts.apply_percentage_discount",
+          "src.ledgerflow.currency.convert_currency",
+          "src.ledgerflow.discounts.apply_flat_credit",
+          "src.ledgerflow.refunds.calculate_refundable_balance",
+          "src.ledgerflow.refunds.validate_refund_amount"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "ledgerflow-refund-exact-balance",
+        "commit_sha": "ac66304e3d8fea521942cc416293ad0141749ff2",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.616,
+        "package_name": "ledgerflow",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/ledgerflow/refunds.py",
+          "src/ledgerflow/refunds.py",
+          "tests/test_refunds.py",
+          "src/ledgerflow/refunds.py",
+          "src/ledgerflow/aging.py"
+        ],
+        "retrieved_symbols": [
+          "src.ledgerflow.refunds.validate_refund_amount",
+          "src.ledgerflow.refunds.calculate_refundable_balance",
+          "tests.test_refunds.test_remaining_balance",
+          "src.ledgerflow.refunds",
+          "src.ledgerflow.aging.classify_aging_bucket"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "ledgerflow-currency-inverted-fx",
+        "commit_sha": "b2a220a071f037dab6f5fea66d97469441c7d5e5",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.232,
+        "package_name": "ledgerflow",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/ledgerflow/currency.py",
+          "src/ledgerflow/totals.py",
+          "src/ledgerflow/currency.py",
+          "src/ledgerflow/models.py",
+          "src/ledgerflow/reporting.py"
+        ],
+        "retrieved_symbols": [
+          "src.ledgerflow.currency.convert_currency",
+          "src.ledgerflow.totals.compute_tax_amount",
+          "src.ledgerflow.currency",
+          "src.ledgerflow.models.Invoice",
+          "src.ledgerflow.reporting.format_money"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "ledgerflow-aging-due-today",
+        "commit_sha": "aec36ac3e7fd23503df7ab752821a3ef675e7197",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.997,
+        "package_name": "ledgerflow",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/ledgerflow/aging.py",
+          "src/ledgerflow/aging.py",
+          "src/ledgerflow/models.py",
+          "tests/test_aging_and_currency.py",
+          "src/ledgerflow/aging.py"
+        ],
+        "retrieved_symbols": [
+          "src.ledgerflow.aging.classify_aging_bucket",
+          "src.ledgerflow.aging",
+          "src.ledgerflow.models.Invoice",
+          "tests.test_aging_and_currency",
+          "src.ledgerflow.aging.is_past_due"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "ledgerflow-subtotal-missing-qty",
+        "commit_sha": "08523d25acad7e00b9799879617d900df53b30ae",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 3,
+        "file_recall_at_1": 0.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.463,
+        "package_name": "ledgerflow",
+        "reciprocal_rank": 0.333333,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "tests/test_totals.py",
+          "src/ledgerflow/models.py",
+          "src/ledgerflow/totals.py",
+          "src/ledgerflow/totals.py",
+          "tests/test_totals.py"
+        ],
+        "retrieved_symbols": [
+          "tests.test_totals.test_subtotal_multiple_items",
+          "src.ledgerflow.models.LineItem",
+          "src.ledgerflow.totals.compute_subtotal",
+          "src.ledgerflow.totals.compute_tax_amount",
+          "tests.test_totals"
+        ],
+        "symbol_hit_rank": 3,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cronpulse-step-range-exclusive",
+        "commit_sha": "b11c4b9fdf1f436e9b3fb867315e526fbec1f3da",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.814,
+        "package_name": "cronpulse",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/cronpulse/parser.py",
+          "src/cronpulse/__init__.py",
+          "src/cronpulse/models.py",
+          "src/cronpulse/parser.py",
+          "src/cronpulse/jitter.py"
+        ],
+        "retrieved_symbols": [
+          "src.cronpulse.parser.parse_step_range",
+          "src.cronpulse",
+          "src.cronpulse.models",
+          "src.cronpulse.parser",
+          "src.cronpulse.jitter.apply_bounded_jitter"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cronpulse-backoff-exponent",
+        "commit_sha": "bd85723911ab8d2dc75df3293798ae3943619aa4",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.811,
+        "package_name": "cronpulse",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/cronpulse/backoff.py",
+          "src/cronpulse/models.py",
+          "tests/test_backoff.py",
+          "src/cronpulse/jitter.py",
+          "src/cronpulse/windows.py"
+        ],
+        "retrieved_symbols": [
+          "src.cronpulse.backoff.compute_backoff_delay",
+          "src.cronpulse.models.RetryPolicy",
+          "tests.test_backoff.test_backoff_cap",
+          "src.cronpulse.jitter.apply_bounded_jitter",
+          "src.cronpulse.windows.windows_overlap"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cronpulse-jitter-unbounded-negative",
+        "commit_sha": "14d396dde723b70050fbc78eef917ef6ef996f72",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.694,
+        "package_name": "cronpulse",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/cronpulse/jitter.py",
+          "src/cronpulse/backoff.py",
+          "src/cronpulse/clamp.py",
+          "src/cronpulse/windows.py",
+          "tests/test_windows.py"
+        ],
+        "retrieved_symbols": [
+          "src.cronpulse.jitter.apply_bounded_jitter",
+          "src.cronpulse.backoff.compute_backoff_delay",
+          "src.cronpulse.clamp.clamp_interval_seconds",
+          "src.cronpulse.windows.window_duration_seconds",
+          "tests.test_windows.test_window_duration"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cronpulse-adjacent-windows-overlap",
+        "commit_sha": "caa23a49775b177af56d9b6eb3f381c7d941b8ea",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.134,
+        "package_name": "cronpulse",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/cronpulse/windows.py",
+          "src/cronpulse/windows.py",
+          "tests/test_windows.py",
+          "src/cronpulse/models.py",
+          "src/cronpulse/windows.py"
+        ],
+        "retrieved_symbols": [
+          "src.cronpulse.windows.windows_overlap",
+          "src.cronpulse.windows",
+          "tests.test_windows.test_window_duration",
+          "src.cronpulse.models.JobWindow",
+          "src.cronpulse.windows.window_duration_seconds"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cronpulse-clamp-ignores-maximum",
+        "commit_sha": "91068ba0c350796bb4b6cff642200391fba2c70e",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.72,
+        "package_name": "cronpulse",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/cronpulse/clamp.py",
+          "src/cronpulse/parser.py",
+          "src/cronpulse/backoff.py",
+          "src/cronpulse/windows.py",
+          "tests/test_backoff.py"
+        ],
+        "retrieved_symbols": [
+          "src.cronpulse.clamp.clamp_interval_seconds",
+          "src.cronpulse.parser.parse_step_range",
+          "src.cronpulse.backoff.compute_backoff_delay",
+          "src.cronpulse.windows.window_duration_seconds",
+          "tests.test_backoff.test_backoff_cap"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cronpulse-tz-offset-sign",
+        "commit_sha": "252c0aec277adf35b9a77d16f49c3ddcdefd3b5a",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.686,
+        "package_name": "cronpulse",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/cronpulse/tz.py",
+          "tests/test_tz_and_clamp.py",
+          "src/cronpulse/tz.py",
+          "tests/test_windows.py",
+          "src/cronpulse/jitter.py"
+        ],
+        "retrieved_symbols": [
+          "src.cronpulse.tz.shift_to_utc_offset",
+          "tests.test_tz_and_clamp.test_format_iso_utc",
+          "src.cronpulse.tz",
+          "tests.test_windows.test_window_duration",
+          "src.cronpulse.jitter.apply_bounded_jitter"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "textkit-slug-keeps-trailing-hyphen",
+        "commit_sha": "b2e66d11228f4fd86899e87639c2f5f90c133539",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 2,
+        "file_recall_at_1": 0.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.323,
+        "package_name": "textkit",
+        "reciprocal_rank": 0.5,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "tests/test_slugs.py",
+          "src/textkit/slugs.py",
+          "src/textkit/slugs.py",
+          "tests/test_slugs.py",
+          "src/textkit/__init__.py"
+        ],
+        "retrieved_symbols": [
+          "tests.test_slugs.test_slugify_basic",
+          "src.textkit.slugs.slugify_title",
+          "src.textkit.slugs",
+          "tests.test_slugs",
+          "src.textkit"
+        ],
+        "symbol_hit_rank": 2,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "textkit-truncate-exceeds-limit",
+        "commit_sha": "4ed6579ce9070a311252d2dee242bb4f8f976cc9",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.608,
+        "package_name": "textkit",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/textkit/truncate.py",
+          "src/textkit/csv_rows.py",
+          "src/textkit/truncate.py",
+          "src/textkit/markdown.py",
+          "src/textkit/slugs.py"
+        ],
+        "retrieved_symbols": [
+          "src.textkit.truncate.truncate_words",
+          "src.textkit.csv_rows.format_csv_row",
+          "src.textkit.truncate",
+          "src.textkit.markdown.extract_headings",
+          "src.textkit.slugs.slugify_title"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "textkit-template-missing-key-silent",
+        "commit_sha": "0767449ff8f7bdf2bc17e09b1e358c404ac3661d",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.425,
+        "package_name": "textkit",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/textkit/templates.py",
+          "tests/test_templates_csv.py",
+          "tests/test_templates_csv.py",
+          "src/textkit/errors.py",
+          "src/textkit/csv_rows.py"
+        ],
+        "retrieved_symbols": [
+          "src.textkit.templates.render_template",
+          "tests.test_templates_csv.test_basic_render_and_csv",
+          "tests.test_templates_csv",
+          "src.textkit.errors.TextFormatError",
+          "src.textkit.csv_rows.format_csv_row"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "textkit-csv-inner-quote-escape",
+        "commit_sha": "f353940c65ad249ffbca00a69d87524ba90cea0a",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.24,
+        "package_name": "textkit",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/textkit/csv_rows.py",
+          "src/textkit/csv_rows.py",
+          "tests/test_templates_csv.py",
+          "tests/test_templates_csv.py"
+        ],
+        "retrieved_symbols": [
+          "src.textkit.csv_rows.format_csv_row",
+          "src.textkit.csv_rows",
+          "tests.test_templates_csv.test_basic_render_and_csv",
+          "tests.test_templates_csv"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "textkit-markdown-code-fence-heading",
+        "commit_sha": "21b9d36d8c141ed77d83a010fc9d0bc7ed08b9c8",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.012,
+        "package_name": "textkit",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/textkit/markdown.py",
+          "tests/test_markdown_tokens.py",
+          "tests/test_markdown_tokens.py",
+          "src/textkit/markdown.py",
+          "src/textkit/whitespace.py"
+        ],
+        "retrieved_symbols": [
+          "src.textkit.markdown.extract_headings",
+          "tests.test_markdown_tokens",
+          "tests.test_markdown_tokens.test_heading_and_blank_lines",
+          "src.textkit.markdown",
+          "src.textkit.whitespace.collapse_blank_lines"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "textkit-tokenizer-duplicates",
+        "commit_sha": "1d603b385bb74101db84c6c6c297cf3f4c207f1d",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.286,
+        "package_name": "textkit",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/textkit/tokenizer.py",
+          "src/textkit/tokenizer.py",
+          "src/textkit/truncate.py",
+          "src/textkit/whitespace.py",
+          "src/textkit/templates.py"
+        ],
+        "retrieved_symbols": [
+          "src.textkit.tokenizer.tokenize_search_terms",
+          "src.textkit.tokenizer",
+          "src.textkit.truncate.truncate_words",
+          "src.textkit.whitespace.collapse_blank_lines",
+          "src.textkit.templates.render_template"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "pathguard-reject-parent-escape",
+        "commit_sha": "37209db5b3d9ee5676f8e83fd58f5af51d97251a",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.651,
+        "package_name": "pathguard",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/pathguard/normalize.py",
+          "src/pathguard/urls.py",
+          "src/pathguard/globs.py",
+          "src/pathguard/normalize.py",
+          "src/pathguard/__init__.py"
+        ],
+        "retrieved_symbols": [
+          "src.pathguard.normalize.normalize_rel_path",
+          "src.pathguard.urls.join_url_path",
+          "src.pathguard.globs.matches_protected_glob",
+          "src.pathguard.normalize",
+          "src.pathguard"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "pathguard-glob-case-sensitive",
+        "commit_sha": "de46a88b264938764d7dc0a53d02637cfc971547",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.387,
+        "package_name": "pathguard",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/pathguard/globs.py",
+          "tests/test_globs.py",
+          "tests/test_globs.py",
+          "src/pathguard/globs.py",
+          "src/pathguard/mime.py"
+        ],
+        "retrieved_symbols": [
+          "src.pathguard.globs.matches_protected_glob",
+          "tests.test_globs.test_exact_match",
+          "tests.test_globs",
+          "src.pathguard.globs",
+          "src.pathguard.mime.detect_mime_type"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "pathguard-query-drops-empty-values",
+        "commit_sha": "087c3718c688b0fc1c3582bbfd150e6dbde1e031",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.009,
+        "package_name": "pathguard",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/pathguard/querystring.py",
+          "src/pathguard/normalize.py",
+          "src/pathguard/querystring.py",
+          "src/pathguard/globs.py",
+          "src/pathguard/mime.py"
+        ],
+        "retrieved_symbols": [
+          "src.pathguard.querystring.parse_query_params",
+          "src.pathguard.normalize.normalize_rel_path",
+          "src.pathguard.querystring",
+          "src.pathguard.globs.matches_protected_glob",
+          "src.pathguard.mime.detect_mime_type"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "pathguard-mime-tar-gz",
+        "commit_sha": "ab70856738ee90c43d6f056ce59ea085c7de06e6",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.549,
+        "package_name": "pathguard",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/pathguard/mime.py",
+          "tests/test_urls_mime.py",
+          "tests/test_urls_mime.py",
+          "src/pathguard/globs.py",
+          "src/pathguard/mime.py"
+        ],
+        "retrieved_symbols": [
+          "src.pathguard.mime.detect_mime_type",
+          "tests.test_urls_mime.test_basic_mime_and_url",
+          "tests.test_urls_mime",
+          "src.pathguard.globs.matches_protected_glob",
+          "src.pathguard.mime"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "pathguard-url-double-slash",
+        "commit_sha": "5014bf0608c976043d4bfa41d93223f33c1b6f6a",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.007,
+        "package_name": "pathguard",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/pathguard/urls.py",
+          "tests/test_urls_mime.py",
+          "tests/test_urls_mime.py",
+          "src/pathguard/urls.py",
+          "src/pathguard/__init__.py"
+        ],
+        "retrieved_symbols": [
+          "src.pathguard.urls.join_url_path",
+          "tests.test_urls_mime.test_basic_mime_and_url",
+          "tests.test_urls_mime",
+          "src.pathguard.urls",
+          "src.pathguard"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "pathguard-checksum-uppercase",
+        "commit_sha": "cc294fbf15110b9e6651c7667498016d34f1804b",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.912,
+        "package_name": "pathguard",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/pathguard/checksum.py",
+          "src/pathguard/checksum.py",
+          "tests/test_checksum_headers.py",
+          "src/pathguard/checksum.py",
+          "tests/test_globs.py"
+        ],
+        "retrieved_symbols": [
+          "src.pathguard.checksum.verify_sha256_hex",
+          "src.pathguard.checksum.compute_manifest_line",
+          "tests.test_checksum_headers.test_verify_and_download_name",
+          "src.pathguard.checksum",
+          "tests.test_globs.test_exact_match"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cartengine-reserve-ignores-reserved",
+        "commit_sha": "4de40a92975236f523ef2335295386fefbac7327",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.485,
+        "package_name": "cartengine",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/cartengine/inventory.py",
+          "tests/test_inventory.py",
+          "tests/test_inventory.py",
+          "src/cartengine/inventory.py",
+          "src/cartengine/models.py"
+        ],
+        "retrieved_symbols": [
+          "src.cartengine.inventory.reserve_stock",
+          "tests.test_inventory.test_reserve_basic",
+          "tests.test_inventory",
+          "src.cartengine.inventory",
+          "src.cartengine.models.CartItem"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cartengine-tier-selects-lowest",
+        "commit_sha": "da4215f4e13fcba0885abce324ace9509e9d55ff",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.681,
+        "package_name": "cartengine",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/cartengine/pricing.py",
+          "tests/test_pricing.py",
+          "tests/test_pricing.py",
+          "src/cartengine/pricing.py",
+          "src/cartengine/models.py"
+        ],
+        "retrieved_symbols": [
+          "src.cartengine.pricing.select_tier_price",
+          "tests.test_pricing.test_tier_select",
+          "tests.test_pricing",
+          "src.cartengine.pricing",
+          "src.cartengine.models.CartItem"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cartengine-promo-exceeds-100",
+        "commit_sha": "4c6c782dae57df8bc66017ca7d47a1e1f3067093",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.457,
+        "package_name": "cartengine",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/cartengine/promos.py",
+          "src/cartengine/models.py",
+          "src/cartengine/promos.py",
+          "src/cartengine/bundles.py",
+          "src/cartengine/catalog.py"
+        ],
+        "retrieved_symbols": [
+          "src.cartengine.promos.compute_effective_discount_percent",
+          "src.cartengine.models.PromoCode",
+          "src.cartengine.promos",
+          "src.cartengine.bundles.split_bundle_price",
+          "src.cartengine.catalog.normalize_sku"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cartengine-shipping-ignores-qty",
+        "commit_sha": "d09a2378b219f33c3645acf868f1432f1cc66244",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.828,
+        "package_name": "cartengine",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/cartengine/shipping.py",
+          "src/cartengine/taxes.py",
+          "src/cartengine/shipping.py",
+          "src/cartengine/models.py",
+          "src/cartengine/shipping.py"
+        ],
+        "retrieved_symbols": [
+          "src.cartengine.shipping.total_shipping_weight_grams",
+          "src.cartengine.taxes.compute_cart_tax",
+          "src.cartengine.shipping.shipping_cost_for_weight",
+          "src.cartengine.models.CartItem",
+          "src.cartengine.shipping"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cartengine-tax-exemption-inverted",
+        "commit_sha": "123fda7a4685d7980e50e1e981ae1af7f2f69936",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.368,
+        "package_name": "cartengine",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/cartengine/taxes.py",
+          "src/cartengine/models.py",
+          "src/cartengine/taxes.py",
+          "src/cartengine/shipping.py",
+          "src/cartengine/models.py"
+        ],
+        "retrieved_symbols": [
+          "src.cartengine.taxes.compute_cart_tax",
+          "src.cartengine.models.CartItem",
+          "src.cartengine.taxes",
+          "src.cartengine.shipping.total_shipping_weight_grams",
+          "src.cartengine.models"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cartengine-bundle-loses-remainder-cents",
+        "commit_sha": "0862bfa1aa985c8de114381459bde083cb0422b6",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.473,
+        "package_name": "cartengine",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/cartengine/bundles.py",
+          "src/cartengine/shipping.py",
+          "src/cartengine/bundles.py",
+          "src/cartengine/taxes.py",
+          "src/cartengine/promos.py"
+        ],
+        "retrieved_symbols": [
+          "src.cartengine.bundles.split_bundle_price",
+          "src.cartengine.shipping.total_shipping_weight_grams",
+          "src.cartengine.bundles",
+          "src.cartengine.taxes.compute_cart_tax",
+          "src.cartengine.promos.compute_effective_discount_percent"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "statdesk-rolling-drops-last-window",
+        "commit_sha": "7eac1b653e3e0785fb387b5ed1866af8d4db2978",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.73,
+        "package_name": "statdesk",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/statdesk/averages.py",
+          "tests/test_averages.py",
+          "src/statdesk/averages.py",
+          "tests/test_averages.py"
+        ],
+        "retrieved_symbols": [
+          "src.statdesk.averages.rolling_average",
+          "tests.test_averages",
+          "src.statdesk.averages",
+          "tests.test_averages.test_rolling_single"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "statdesk-weighted-mean-divides-by-len",
+        "commit_sha": "5bfd2a6bee4a280307e09a8216d0415d1f61ad5d",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.588,
+        "package_name": "statdesk",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/statdesk/averages.py",
+          "src/statdesk/outliers.py",
+          "src/statdesk/averages.py",
+          "src/statdesk/percentiles.py",
+          "src/statdesk/histogram.py"
+        ],
+        "retrieved_symbols": [
+          "src.statdesk.averages.weighted_mean",
+          "src.statdesk.outliers.detect_zscore_outliers",
+          "src.statdesk.averages.rolling_average",
+          "src.statdesk.percentiles.compute_percentile",
+          "src.statdesk.histogram.build_histogram"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "statdesk-percentile-unsorted-input",
+        "commit_sha": "f9fe457f6713f6aba12436e66f441625cffb935e",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.701,
+        "package_name": "statdesk",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/statdesk/percentiles.py",
+          "src/statdesk/streaks.py",
+          "src/statdesk/percentiles.py",
+          "src/statdesk/summary.py",
+          "src/statdesk/outliers.py"
+        ],
+        "retrieved_symbols": [
+          "src.statdesk.percentiles.compute_percentile",
+          "src.statdesk.streaks.longest_passing_streak",
+          "src.statdesk.percentiles",
+          "src.statdesk.summary.range_spread",
+          "src.statdesk.outliers.detect_zscore_outliers"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "statdesk-outlier-misses-negative-spike",
+        "commit_sha": "5b392975f4d1434873922fff1ac97c5cdab77f11",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.87,
+        "package_name": "statdesk",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/statdesk/outliers.py",
+          "src/statdesk/outliers.py",
+          "src/statdesk/streaks.py",
+          "tests/test_outliers_histogram.py",
+          "src/statdesk/percentiles.py"
+        ],
+        "retrieved_symbols": [
+          "src.statdesk.outliers.detect_zscore_outliers",
+          "src.statdesk.outliers",
+          "src.statdesk.streaks.longest_passing_streak",
+          "tests.test_outliers_histogram.test_constant_series_no_outliers",
+          "src.statdesk.percentiles.compute_percentile"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "statdesk-histogram-max-index-error",
+        "commit_sha": "194f402b10aeda81434c00da6cd93826b31d5c80",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.103,
+        "package_name": "statdesk",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/statdesk/histogram.py",
+          "src/statdesk/averages.py",
+          "src/statdesk/outliers.py",
+          "src/statdesk/averages.py",
+          "src/statdesk/percentiles.py"
+        ],
+        "retrieved_symbols": [
+          "src.statdesk.histogram.build_histogram",
+          "src.statdesk.averages.rolling_average",
+          "src.statdesk.outliers.detect_zscore_outliers",
+          "src.statdesk.averages.weighted_mean",
+          "src.statdesk.percentiles.compute_percentile"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "statdesk-streak-forgets-reset",
+        "commit_sha": "5d1c39f2cafa20a0ee3bb1da6b9031ed65498e25",
+        "degraded_to_lexical": false,
+        "effective_mode": "lexical",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.633,
+        "package_name": "statdesk",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "lexical",
+        "retrieved_files": [
+          "src/statdesk/streaks.py",
+          "tests/test_streaks_summary.py",
+          "tests/test_streaks_summary.py",
+          "src/statdesk/averages.py",
+          "src/statdesk/streaks.py"
+        ],
+        "retrieved_symbols": [
+          "src.statdesk.streaks.longest_passing_streak",
+          "tests.test_streaks_summary.test_empty_streak_and_spread",
+          "tests.test_streaks_summary",
+          "src.statdesk.averages.weighted_mean",
+          "src.statdesk.streaks"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      }
+    ],
+    "vector": [
+      {
+        "case_id": "ledgerflow-tax-exempt-items",
+        "commit_sha": "6d2d31d9899493d9a3a082fd66bfd13d2aa80e1e",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 8.306,
+        "package_name": "ledgerflow",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/ledgerflow/totals.py",
+          "tests/test_totals.py",
+          "src/ledgerflow/models.py",
+          "src/ledgerflow/reporting.py",
+          "src/ledgerflow/discounts.py"
+        ],
+        "retrieved_symbols": [
+          "src.ledgerflow.totals.compute_tax_amount",
+          "tests.test_totals.test_subtotal_multiple_items",
+          "src.ledgerflow.models.LineItem",
+          "src.ledgerflow.reporting.summarize_invoice_skus",
+          "src.ledgerflow.discounts.apply_percentage_discount"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "ledgerflow-discount-divisor",
+        "commit_sha": "d44b02adaede9f47c68149fe273cba4f6caf10c1",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.495,
+        "package_name": "ledgerflow",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/ledgerflow/discounts.py",
+          "src/ledgerflow/currency.py",
+          "src/ledgerflow/discounts.py",
+          "src/ledgerflow/discounts.py",
+          "src/ledgerflow/totals.py"
+        ],
+        "retrieved_symbols": [
+          "src.ledgerflow.discounts.apply_percentage_discount",
+          "src.ledgerflow.currency.convert_currency",
+          "src.ledgerflow.discounts.apply_flat_credit",
+          "src.ledgerflow.discounts",
+          "src.ledgerflow.totals.compute_subtotal"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "ledgerflow-refund-exact-balance",
+        "commit_sha": "ac66304e3d8fea521942cc416293ad0141749ff2",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.34,
+        "package_name": "ledgerflow",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/ledgerflow/refunds.py",
+          "src/ledgerflow/refunds.py",
+          "src/ledgerflow/errors.py",
+          "src/ledgerflow/refunds.py",
+          "tests/test_refunds.py"
+        ],
+        "retrieved_symbols": [
+          "src.ledgerflow.refunds.validate_refund_amount",
+          "src.ledgerflow.refunds.calculate_refundable_balance",
+          "src.ledgerflow.errors.RefundError",
+          "src.ledgerflow.refunds",
+          "tests.test_refunds.test_remaining_balance"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "ledgerflow-currency-inverted-fx",
+        "commit_sha": "b2a220a071f037dab6f5fea66d97469441c7d5e5",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.839,
+        "package_name": "ledgerflow",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/ledgerflow/currency.py",
+          "tests/test_aging_and_currency.py",
+          "tests/test_totals.py",
+          "src/ledgerflow/reporting.py",
+          "src/ledgerflow/models.py"
+        ],
+        "retrieved_symbols": [
+          "src.ledgerflow.currency.convert_currency",
+          "tests.test_aging_and_currency.test_past_due_and_format",
+          "tests.test_totals.test_subtotal_multiple_items",
+          "src.ledgerflow.reporting.format_money",
+          "src.ledgerflow.models.Invoice"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "ledgerflow-aging-due-today",
+        "commit_sha": "aec36ac3e7fd23503df7ab752821a3ef675e7197",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.585,
+        "package_name": "ledgerflow",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/ledgerflow/aging.py",
+          "src/ledgerflow/aging.py",
+          "tests/test_aging_and_currency.py",
+          "src/ledgerflow/models.py",
+          "tests/test_totals.py"
+        ],
+        "retrieved_symbols": [
+          "src.ledgerflow.aging.classify_aging_bucket",
+          "src.ledgerflow.aging.is_past_due",
+          "tests.test_aging_and_currency.test_past_due_and_format",
+          "src.ledgerflow.models.Invoice",
+          "tests.test_totals.test_subtotal_multiple_items"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "ledgerflow-subtotal-missing-qty",
+        "commit_sha": "08523d25acad7e00b9799879617d900df53b30ae",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 2,
+        "file_recall_at_1": 0.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 7.274,
+        "package_name": "ledgerflow",
+        "reciprocal_rank": 0.5,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "tests/test_totals.py",
+          "src/ledgerflow/totals.py",
+          "src/ledgerflow/models.py",
+          "tests/test_aging_and_currency.py",
+          "src/ledgerflow/discounts.py"
+        ],
+        "retrieved_symbols": [
+          "tests.test_totals.test_subtotal_multiple_items",
+          "src.ledgerflow.totals.compute_subtotal",
+          "src.ledgerflow.models.LineItem",
+          "tests.test_aging_and_currency.test_past_due_and_format",
+          "src.ledgerflow.discounts.apply_percentage_discount"
+        ],
+        "symbol_hit_rank": 2,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cronpulse-step-range-exclusive",
+        "commit_sha": "b11c4b9fdf1f436e9b3fb867315e526fbec1f3da",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 5,
+        "file_recall_at_1": 0.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.788,
+        "package_name": "cronpulse",
+        "reciprocal_rank": 0.2,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/cronpulse/jitter.py",
+          "tests/test_windows.py",
+          "tests/test_backoff.py",
+          "src/cronpulse/__init__.py",
+          "src/cronpulse/parser.py"
+        ],
+        "retrieved_symbols": [
+          "src.cronpulse.jitter.apply_bounded_jitter",
+          "tests.test_windows.test_window_duration",
+          "tests.test_backoff.test_backoff_cap",
+          "src.cronpulse",
+          "src.cronpulse.parser.parse_step_range"
+        ],
+        "symbol_hit_rank": 5,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cronpulse-backoff-exponent",
+        "commit_sha": "bd85723911ab8d2dc75df3293798ae3943619aa4",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.594,
+        "package_name": "cronpulse",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/cronpulse/backoff.py",
+          "tests/test_backoff.py",
+          "src/cronpulse/windows.py",
+          "tests/test_windows.py",
+          "src/cronpulse/jitter.py"
+        ],
+        "retrieved_symbols": [
+          "src.cronpulse.backoff.compute_backoff_delay",
+          "tests.test_backoff.test_backoff_cap",
+          "src.cronpulse.windows.window_duration_seconds",
+          "tests.test_windows.test_window_duration",
+          "src.cronpulse.jitter.apply_bounded_jitter"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cronpulse-jitter-unbounded-negative",
+        "commit_sha": "14d396dde723b70050fbc78eef917ef6ef996f72",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.944,
+        "package_name": "cronpulse",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/cronpulse/jitter.py",
+          "tests/test_backoff.py",
+          "tests/test_windows.py",
+          "src/cronpulse/backoff.py",
+          "tests/test_parser.py"
+        ],
+        "retrieved_symbols": [
+          "src.cronpulse.jitter.apply_bounded_jitter",
+          "tests.test_backoff.test_backoff_cap",
+          "tests.test_windows.test_window_duration",
+          "src.cronpulse.backoff.compute_backoff_delay",
+          "tests.test_parser.test_parse_single_value"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cronpulse-adjacent-windows-overlap",
+        "commit_sha": "caa23a49775b177af56d9b6eb3f381c7d941b8ea",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 2,
+        "file_recall_at_1": 0.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.504,
+        "package_name": "cronpulse",
+        "reciprocal_rank": 0.5,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "tests/test_windows.py",
+          "src/cronpulse/windows.py",
+          "src/cronpulse/windows.py",
+          "src/cronpulse/__init__.py",
+          "tests/test_windows.py"
+        ],
+        "retrieved_symbols": [
+          "tests.test_windows.test_window_duration",
+          "src.cronpulse.windows",
+          "src.cronpulse.windows.windows_overlap",
+          "src.cronpulse",
+          "tests.test_windows"
+        ],
+        "symbol_hit_rank": 3,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cronpulse-clamp-ignores-maximum",
+        "commit_sha": "91068ba0c350796bb4b6cff642200391fba2c70e",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.245,
+        "package_name": "cronpulse",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/cronpulse/clamp.py",
+          "src/cronpulse/windows.py",
+          "tests/test_windows.py",
+          "src/cronpulse/models.py",
+          "src/cronpulse/clamp.py"
+        ],
+        "retrieved_symbols": [
+          "src.cronpulse.clamp.clamp_interval_seconds",
+          "src.cronpulse.windows.window_duration_seconds",
+          "tests.test_windows.test_window_duration",
+          "src.cronpulse.models.RetryPolicy",
+          "src.cronpulse.clamp"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cronpulse-tz-offset-sign",
+        "commit_sha": "252c0aec277adf35b9a77d16f49c3ddcdefd3b5a",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 2,
+        "file_recall_at_1": 0.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.98,
+        "package_name": "cronpulse",
+        "reciprocal_rank": 0.5,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "tests/test_tz_and_clamp.py",
+          "src/cronpulse/tz.py",
+          "src/cronpulse/tz.py",
+          "tests/test_windows.py",
+          "src/cronpulse/windows.py"
+        ],
+        "retrieved_symbols": [
+          "tests.test_tz_and_clamp.test_format_iso_utc",
+          "src.cronpulse.tz.shift_to_utc_offset",
+          "src.cronpulse.tz",
+          "tests.test_windows.test_window_duration",
+          "src.cronpulse.windows.window_duration_seconds"
+        ],
+        "symbol_hit_rank": 2,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "textkit-slug-keeps-trailing-hyphen",
+        "commit_sha": "b2e66d11228f4fd86899e87639c2f5f90c133539",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 3,
+        "file_recall_at_1": 0.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.584,
+        "package_name": "textkit",
+        "reciprocal_rank": 0.333333,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "tests/test_slugs.py",
+          "tests/test_slugs.py",
+          "src/textkit/slugs.py",
+          "src/textkit/tokenizer.py",
+          "src/textkit/truncate.py"
+        ],
+        "retrieved_symbols": [
+          "tests.test_slugs.test_slugify_basic",
+          "tests.test_slugs",
+          "src.textkit.slugs",
+          "src.textkit.tokenizer",
+          "src.textkit.truncate.truncate_words"
+        ],
+        "symbol_hit_rank": null,
+        "symbol_recall_at_5": 0.0
+      },
+      {
+        "case_id": "textkit-truncate-exceeds-limit",
+        "commit_sha": "4ed6579ce9070a311252d2dee242bb4f8f976cc9",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.392,
+        "package_name": "textkit",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/textkit/truncate.py",
+          "src/textkit/tokenizer.py",
+          "src/textkit/whitespace.py",
+          "src/textkit/csv_rows.py",
+          "src/textkit/templates.py"
+        ],
+        "retrieved_symbols": [
+          "src.textkit.truncate.truncate_words",
+          "src.textkit.tokenizer",
+          "src.textkit.whitespace.collapse_blank_lines",
+          "src.textkit.csv_rows.format_csv_row",
+          "src.textkit.templates.render_template"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "textkit-template-missing-key-silent",
+        "commit_sha": "0767449ff8f7bdf2bc17e09b1e358c404ac3661d",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.74,
+        "package_name": "textkit",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/textkit/templates.py",
+          "src/textkit/tokenizer.py",
+          "src/textkit/errors.py",
+          "tests/test_templates_csv.py",
+          "src/textkit/templates.py"
+        ],
+        "retrieved_symbols": [
+          "src.textkit.templates.render_template",
+          "src.textkit.tokenizer",
+          "src.textkit.errors.TextFormatError",
+          "tests.test_templates_csv.test_basic_render_and_csv",
+          "src.textkit.templates"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "textkit-csv-inner-quote-escape",
+        "commit_sha": "f353940c65ad249ffbca00a69d87524ba90cea0a",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 2,
+        "file_recall_at_1": 0.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.522,
+        "package_name": "textkit",
+        "reciprocal_rank": 0.5,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "tests/test_templates_csv.py",
+          "src/textkit/csv_rows.py",
+          "src/textkit/csv_rows.py",
+          "tests/test_templates_csv.py",
+          "src/textkit/tokenizer.py"
+        ],
+        "retrieved_symbols": [
+          "tests.test_templates_csv.test_basic_render_and_csv",
+          "src.textkit.csv_rows.format_csv_row",
+          "src.textkit.csv_rows",
+          "tests.test_templates_csv",
+          "src.textkit.tokenizer.tokenize_search_terms"
+        ],
+        "symbol_hit_rank": 2,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "textkit-markdown-code-fence-heading",
+        "commit_sha": "21b9d36d8c141ed77d83a010fc9d0bc7ed08b9c8",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 2,
+        "file_recall_at_1": 0.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.763,
+        "package_name": "textkit",
+        "reciprocal_rank": 0.5,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "tests/test_markdown_tokens.py",
+          "src/textkit/markdown.py",
+          "tests/test_markdown_tokens.py",
+          "src/textkit/tokenizer.py",
+          "src/textkit/templates.py"
+        ],
+        "retrieved_symbols": [
+          "tests.test_markdown_tokens.test_heading_and_blank_lines",
+          "src.textkit.markdown.extract_headings",
+          "tests.test_markdown_tokens",
+          "src.textkit.tokenizer",
+          "src.textkit.templates.render_template"
+        ],
+        "symbol_hit_rank": 2,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "textkit-tokenizer-duplicates",
+        "commit_sha": "1d603b385bb74101db84c6c6c297cf3f4c207f1d",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.164,
+        "package_name": "textkit",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/textkit/tokenizer.py",
+          "src/textkit/whitespace.py",
+          "src/textkit/tokenizer.py",
+          "tests/test_truncate.py",
+          "tests/test_markdown_tokens.py"
+        ],
+        "retrieved_symbols": [
+          "src.textkit.tokenizer.tokenize_search_terms",
+          "src.textkit.whitespace.collapse_blank_lines",
+          "src.textkit.tokenizer",
+          "tests.test_truncate",
+          "tests.test_markdown_tokens"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "pathguard-reject-parent-escape",
+        "commit_sha": "37209db5b3d9ee5676f8e83fd58f5af51d97251a",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.253,
+        "package_name": "pathguard",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/pathguard/normalize.py",
+          "src/pathguard/errors.py",
+          "src/pathguard/__init__.py",
+          "src/pathguard/headers.py",
+          "tests/test_globs.py"
+        ],
+        "retrieved_symbols": [
+          "src.pathguard.normalize.normalize_rel_path",
+          "src.pathguard.errors.PathGuardError",
+          "src.pathguard",
+          "src.pathguard.headers.safe_download_name",
+          "tests.test_globs"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "pathguard-glob-case-sensitive",
+        "commit_sha": "de46a88b264938764d7dc0a53d02637cfc971547",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 4,
+        "file_recall_at_1": 0.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.241,
+        "package_name": "pathguard",
+        "reciprocal_rank": 0.25,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/pathguard/normalize.py",
+          "src/pathguard/errors.py",
+          "src/pathguard/urls.py",
+          "src/pathguard/globs.py",
+          "src/pathguard/__init__.py"
+        ],
+        "retrieved_symbols": [
+          "src.pathguard.normalize.normalize_rel_path",
+          "src.pathguard.errors.PathGuardError",
+          "src.pathguard.urls.join_url_path",
+          "src.pathguard.globs.matches_protected_glob",
+          "src.pathguard"
+        ],
+        "symbol_hit_rank": 4,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "pathguard-query-drops-empty-values",
+        "commit_sha": "087c3718c688b0fc1c3582bbfd150e6dbde1e031",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 2,
+        "file_recall_at_1": 0.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.706,
+        "package_name": "pathguard",
+        "reciprocal_rank": 0.5,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/pathguard/normalize.py",
+          "src/pathguard/querystring.py",
+          "src/pathguard/querystring.py",
+          "src/pathguard/errors.py",
+          "src/pathguard/globs.py"
+        ],
+        "retrieved_symbols": [
+          "src.pathguard.normalize.normalize_rel_path",
+          "src.pathguard.querystring.parse_query_params",
+          "src.pathguard.querystring",
+          "src.pathguard.errors.PathGuardError",
+          "src.pathguard.globs.matches_protected_glob"
+        ],
+        "symbol_hit_rank": 2,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "pathguard-mime-tar-gz",
+        "commit_sha": "ab70856738ee90c43d6f056ce59ea085c7de06e6",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.197,
+        "package_name": "pathguard",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/pathguard/mime.py",
+          "src/pathguard/mime.py",
+          "tests/test_urls_mime.py",
+          "src/pathguard/normalize.py",
+          "src/pathguard/errors.py"
+        ],
+        "retrieved_symbols": [
+          "src.pathguard.mime.detect_mime_type",
+          "src.pathguard.mime",
+          "tests.test_urls_mime",
+          "src.pathguard.normalize.normalize_rel_path",
+          "src.pathguard.errors.PathGuardError"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "pathguard-url-double-slash",
+        "commit_sha": "5014bf0608c976043d4bfa41d93223f33c1b6f6a",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 2,
+        "file_recall_at_1": 0.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.484,
+        "package_name": "pathguard",
+        "reciprocal_rank": 0.5,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "tests/test_urls_mime.py",
+          "src/pathguard/urls.py",
+          "src/pathguard/errors.py",
+          "src/pathguard/urls.py",
+          "src/pathguard/__init__.py"
+        ],
+        "retrieved_symbols": [
+          "tests.test_urls_mime.test_basic_mime_and_url",
+          "src.pathguard.urls.join_url_path",
+          "src.pathguard.errors.PathGuardError",
+          "src.pathguard.urls",
+          "src.pathguard"
+        ],
+        "symbol_hit_rank": 2,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "pathguard-checksum-uppercase",
+        "commit_sha": "cc294fbf15110b9e6651c7667498016d34f1804b",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.783,
+        "package_name": "pathguard",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/pathguard/checksum.py",
+          "src/pathguard/checksum.py",
+          "tests/test_checksum_headers.py",
+          "src/pathguard/checksum.py",
+          "tests/test_globs.py"
+        ],
+        "retrieved_symbols": [
+          "src.pathguard.checksum.verify_sha256_hex",
+          "src.pathguard.checksum",
+          "tests.test_checksum_headers",
+          "src.pathguard.checksum.compute_manifest_line",
+          "tests.test_globs.test_exact_match"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cartengine-reserve-ignores-reserved",
+        "commit_sha": "4de40a92975236f523ef2335295386fefbac7327",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.919,
+        "package_name": "cartengine",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/cartengine/inventory.py",
+          "tests/test_inventory.py",
+          "src/cartengine/inventory.py",
+          "tests/test_inventory.py",
+          "src/cartengine/promos.py"
+        ],
+        "retrieved_symbols": [
+          "src.cartengine.inventory.reserve_stock",
+          "tests.test_inventory",
+          "src.cartengine.inventory",
+          "tests.test_inventory.test_reserve_basic",
+          "src.cartengine.promos.compute_effective_discount_percent"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cartengine-tier-selects-lowest",
+        "commit_sha": "da4215f4e13fcba0885abce324ace9509e9d55ff",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 3,
+        "file_recall_at_1": 0.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.618,
+        "package_name": "cartengine",
+        "reciprocal_rank": 0.333333,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "tests/test_pricing.py",
+          "src/cartengine/shipping.py",
+          "src/cartengine/pricing.py",
+          "tests/test_bundles_catalog.py",
+          "tests/test_shipping_taxes.py"
+        ],
+        "retrieved_symbols": [
+          "tests.test_pricing.test_tier_select",
+          "src.cartengine.shipping.shipping_cost_for_weight",
+          "src.cartengine.pricing.select_tier_price",
+          "tests.test_bundles_catalog.test_even_bundle_and_sku",
+          "tests.test_shipping_taxes.test_shipping_band"
+        ],
+        "symbol_hit_rank": 3,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cartengine-promo-exceeds-100",
+        "commit_sha": "4c6c782dae57df8bc66017ca7d47a1e1f3067093",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 6.683,
+        "package_name": "cartengine",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/cartengine/promos.py",
+          "src/cartengine/taxes.py",
+          "src/cartengine/shipping.py",
+          "src/cartengine/models.py",
+          "src/cartengine/pricing.py"
+        ],
+        "retrieved_symbols": [
+          "src.cartengine.promos.compute_effective_discount_percent",
+          "src.cartengine.taxes.compute_cart_tax",
+          "src.cartengine.shipping.total_shipping_weight_grams",
+          "src.cartengine.models.PromoCode",
+          "src.cartengine.pricing.select_tier_price"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cartengine-shipping-ignores-qty",
+        "commit_sha": "d09a2378b219f33c3645acf868f1432f1cc66244",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.008,
+        "package_name": "cartengine",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/cartengine/shipping.py",
+          "tests/test_shipping_taxes.py",
+          "tests/test_shipping_taxes.py",
+          "src/cartengine/models.py",
+          "src/cartengine/shipping.py"
+        ],
+        "retrieved_symbols": [
+          "src.cartengine.shipping.total_shipping_weight_grams",
+          "tests.test_shipping_taxes.test_shipping_band",
+          "tests.test_shipping_taxes",
+          "src.cartengine.models.CartItem",
+          "src.cartengine.shipping"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cartengine-tax-exemption-inverted",
+        "commit_sha": "123fda7a4685d7980e50e1e981ae1af7f2f69936",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.973,
+        "package_name": "cartengine",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/cartengine/taxes.py",
+          "src/cartengine/models.py",
+          "src/cartengine/promos.py",
+          "src/cartengine/shipping.py",
+          "src/cartengine/taxes.py"
+        ],
+        "retrieved_symbols": [
+          "src.cartengine.taxes.compute_cart_tax",
+          "src.cartengine.models.CartItem",
+          "src.cartengine.promos.compute_effective_discount_percent",
+          "src.cartengine.shipping.total_shipping_weight_grams",
+          "src.cartengine.taxes"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "cartengine-bundle-loses-remainder-cents",
+        "commit_sha": "0862bfa1aa985c8de114381459bde083cb0422b6",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 5,
+        "file_recall_at_1": 0.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.402,
+        "package_name": "cartengine",
+        "reciprocal_rank": 0.2,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "tests/test_bundles_catalog.py",
+          "tests/test_pricing.py",
+          "tests/test_inventory.py",
+          "src/cartengine/shipping.py",
+          "src/cartengine/bundles.py"
+        ],
+        "retrieved_symbols": [
+          "tests.test_bundles_catalog.test_even_bundle_and_sku",
+          "tests.test_pricing.test_tier_select",
+          "tests.test_inventory.test_reserve_basic",
+          "src.cartengine.shipping.shipping_cost_for_weight",
+          "src.cartengine.bundles.split_bundle_price"
+        ],
+        "symbol_hit_rank": 5,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "statdesk-rolling-drops-last-window",
+        "commit_sha": "7eac1b653e3e0785fb387b5ed1866af8d4db2978",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 2,
+        "file_recall_at_1": 0.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.669,
+        "package_name": "statdesk",
+        "reciprocal_rank": 0.5,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/statdesk/streaks.py",
+          "src/statdesk/averages.py",
+          "tests/test_percentiles.py",
+          "tests/test_streaks_summary.py",
+          "src/statdesk/outliers.py"
+        ],
+        "retrieved_symbols": [
+          "src.statdesk.streaks.longest_passing_streak",
+          "src.statdesk.averages.rolling_average",
+          "tests.test_percentiles.test_median_odd",
+          "tests.test_streaks_summary.test_empty_streak_and_spread",
+          "src.statdesk.outliers.detect_zscore_outliers"
+        ],
+        "symbol_hit_rank": 2,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "statdesk-weighted-mean-divides-by-len",
+        "commit_sha": "5bfd2a6bee4a280307e09a8216d0415d1f61ad5d",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 2,
+        "file_recall_at_1": 0.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.065,
+        "package_name": "statdesk",
+        "reciprocal_rank": 0.5,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/statdesk/streaks.py",
+          "src/statdesk/averages.py",
+          "src/statdesk/averages.py",
+          "src/statdesk/outliers.py",
+          "tests/test_percentiles.py"
+        ],
+        "retrieved_symbols": [
+          "src.statdesk.streaks.longest_passing_streak",
+          "src.statdesk.averages.weighted_mean",
+          "src.statdesk.averages.rolling_average",
+          "src.statdesk.outliers.detect_zscore_outliers",
+          "tests.test_percentiles.test_median_odd"
+        ],
+        "symbol_hit_rank": 2,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "statdesk-percentile-unsorted-input",
+        "commit_sha": "f9fe457f6713f6aba12436e66f441625cffb935e",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 2,
+        "file_recall_at_1": 0.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.298,
+        "package_name": "statdesk",
+        "reciprocal_rank": 0.5,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/statdesk/streaks.py",
+          "src/statdesk/percentiles.py",
+          "src/statdesk/averages.py",
+          "tests/test_percentiles.py",
+          "tests/test_streaks_summary.py"
+        ],
+        "retrieved_symbols": [
+          "src.statdesk.streaks.longest_passing_streak",
+          "src.statdesk.percentiles.compute_percentile",
+          "src.statdesk.averages.rolling_average",
+          "tests.test_percentiles.test_median_odd",
+          "tests.test_streaks_summary.test_empty_streak_and_spread"
+        ],
+        "symbol_hit_rank": 2,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "statdesk-outlier-misses-negative-spike",
+        "commit_sha": "5b392975f4d1434873922fff1ac97c5cdab77f11",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.876,
+        "package_name": "statdesk",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/statdesk/outliers.py",
+          "tests/test_averages.py",
+          "src/statdesk/percentiles.py",
+          "src/statdesk/outliers.py",
+          "src/statdesk/averages.py"
+        ],
+        "retrieved_symbols": [
+          "src.statdesk.outliers",
+          "tests.test_averages.test_rolling_single",
+          "src.statdesk.percentiles.compute_percentile",
+          "src.statdesk.outliers.detect_zscore_outliers",
+          "src.statdesk.averages.weighted_mean"
+        ],
+        "symbol_hit_rank": 4,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "statdesk-histogram-max-index-error",
+        "commit_sha": "194f402b10aeda81434c00da6cd93826b31d5c80",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 4.695,
+        "package_name": "statdesk",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/statdesk/histogram.py",
+          "src/statdesk/errors.py",
+          "src/statdesk/streaks.py",
+          "src/statdesk/averages.py",
+          "src/statdesk/histogram.py"
+        ],
+        "retrieved_symbols": [
+          "src.statdesk.histogram.build_histogram",
+          "src.statdesk.errors.MetricError",
+          "src.statdesk.streaks.longest_passing_streak",
+          "src.statdesk.averages.rolling_average",
+          "src.statdesk.histogram"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      },
+      {
+        "case_id": "statdesk-streak-forgets-reset",
+        "commit_sha": "5d1c39f2cafa20a0ee3bb1da6b9031ed65498e25",
+        "degraded_to_lexical": false,
+        "effective_mode": "vector",
+        "file_hit_rank": 1,
+        "file_recall_at_1": 1.0,
+        "file_recall_at_5": 1.0,
+        "latency_ms": 5.027,
+        "package_name": "statdesk",
+        "reciprocal_rank": 1.0,
+        "requested_mode": "vector",
+        "retrieved_files": [
+          "src/statdesk/streaks.py",
+          "tests/test_streaks_summary.py",
+          "src/statdesk/averages.py",
+          "src/statdesk/averages.py",
+          "src/statdesk/histogram.py"
+        ],
+        "retrieved_symbols": [
+          "src.statdesk.streaks.longest_passing_streak",
+          "tests.test_streaks_summary.test_empty_streak_and_spread",
+          "src.statdesk.averages.rolling_average",
+          "src.statdesk.averages.weighted_mean",
+          "src.statdesk.histogram.build_histogram"
+        ],
+        "symbol_hit_rank": 1,
+        "symbol_recall_at_5": 1.0
+      }
+    ]
+  },
+  "rrf_k": 60,
+  "schema_version": 1,
+  "started_at": "2026-12-27T06:46:22.063137Z",
+  "summaries": {
+    "hybrid": {
+      "by_package": {
+        "cartengine": {
+          "cases": 6.0,
+          "mrr_at_5": 0.916667,
+          "recall_at_5": 1.0,
+          "symbol_recall_at_5": 1.0
+        },
+        "cronpulse": {
+          "cases": 6.0,
+          "mrr_at_5": 0.916667,
+          "recall_at_5": 1.0,
+          "symbol_recall_at_5": 1.0
+        },
+        "ledgerflow": {
+          "cases": 6.0,
+          "mrr_at_5": 0.888889,
+          "recall_at_5": 1.0,
+          "symbol_recall_at_5": 1.0
+        },
+        "pathguard": {
+          "cases": 6.0,
+          "mrr_at_5": 0.916667,
+          "recall_at_5": 1.0,
+          "symbol_recall_at_5": 1.0
+        },
+        "statdesk": {
+          "cases": 6.0,
+          "mrr_at_5": 1.0,
+          "recall_at_5": 1.0,
+          "symbol_recall_at_5": 1.0
+        },
+        "textkit": {
+          "cases": 6.0,
+          "mrr_at_5": 0.888889,
+          "recall_at_5": 1.0,
+          "symbol_recall_at_5": 1.0
+        }
+      },
+      "cases_evaluated": 36,
+      "degraded_cases": 0,
+      "embedding_model": "hash-embedding-v1",
+      "file_hits_at_5": 36,
+      "median_latency_ms": 6.679,
+      "mrr_at_5": 0.921296,
+      "p95_latency_ms": 7.899,
+      "recall_at_1": 0.861111,
+      "recall_at_5": 1.0,
+      "retrieval_mode": "hybrid",
+      "rrf_k": 60,
+      "symbol_hits_at_5": 36,
+      "symbol_recall_at_5": 1.0,
+      "top_k": 5
+    },
+    "lexical": {
+      "by_package": {
+        "cartengine": {
+          "cases": 6.0,
+          "mrr_at_5": 1.0,
+          "recall_at_5": 1.0,
+          "symbol_recall_at_5": 1.0
+        },
+        "cronpulse": {
+          "cases": 6.0,
+          "mrr_at_5": 1.0,
+          "recall_at_5": 1.0,
+          "symbol_recall_at_5": 1.0
+        },
+        "ledgerflow": {
+          "cases": 6.0,
+          "mrr_at_5": 0.888889,
+          "recall_at_5": 1.0,
+          "symbol_recall_at_5": 1.0
+        },
+        "pathguard": {
+          "cases": 6.0,
+          "mrr_at_5": 1.0,
+          "recall_at_5": 1.0,
+          "symbol_recall_at_5": 1.0
+        },
+        "statdesk": {
+          "cases": 6.0,
+          "mrr_at_5": 1.0,
+          "recall_at_5": 1.0,
+          "symbol_recall_at_5": 1.0
+        },
+        "textkit": {
+          "cases": 6.0,
+          "mrr_at_5": 0.916667,
+          "recall_at_5": 1.0,
+          "symbol_recall_at_5": 1.0
+        }
+      },
+      "cases_evaluated": 36,
+      "degraded_cases": 0,
+      "embedding_model": "hash-embedding-v1",
+      "file_hits_at_5": 36,
+      "median_latency_ms": 4.934,
+      "mrr_at_5": 0.967593,
+      "p95_latency_ms": 6.838,
+      "recall_at_1": 0.944444,
+      "recall_at_5": 1.0,
+      "retrieval_mode": "lexical",
+      "rrf_k": 60,
+      "symbol_hits_at_5": 36,
+      "symbol_recall_at_5": 1.0,
+      "top_k": 5
+    },
+    "vector": {
+      "by_package": {
+        "cartengine": {
+          "cases": 6.0,
+          "mrr_at_5": 0.755555,
+          "recall_at_5": 1.0,
+          "symbol_recall_at_5": 1.0
+        },
+        "cronpulse": {
+          "cases": 6.0,
+          "mrr_at_5": 0.7,
+          "recall_at_5": 1.0,
+          "symbol_recall_at_5": 1.0
+        },
+        "ledgerflow": {
+          "cases": 6.0,
+          "mrr_at_5": 0.916667,
+          "recall_at_5": 1.0,
+          "symbol_recall_at_5": 1.0
+        },
+        "pathguard": {
+          "cases": 6.0,
+          "mrr_at_5": 0.708333,
+          "recall_at_5": 1.0,
+          "symbol_recall_at_5": 1.0
+        },
+        "statdesk": {
+          "cases": 6.0,
+          "mrr_at_5": 0.75,
+          "recall_at_5": 1.0,
+          "symbol_recall_at_5": 1.0
+        },
+        "textkit": {
+          "cases": 6.0,
+          "mrr_at_5": 0.722222,
+          "recall_at_5": 1.0,
+          "symbol_recall_at_5": 0.833333
+        }
+      },
+      "cases_evaluated": 36,
+      "degraded_cases": 0,
+      "embedding_model": "hash-embedding-v1",
+      "file_hits_at_5": 36,
+      "median_latency_ms": 5.319,
+      "mrr_at_5": 0.758796,
+      "p95_latency_ms": 6.831,
+      "recall_at_1": 0.583333,
+      "recall_at_5": 1.0,
+      "retrieval_mode": "vector",
+      "rrf_k": 60,
+      "symbol_hits_at_5": 35,
+      "symbol_recall_at_5": 0.972222,
+      "top_k": 5
+    }
+  },
+  "top_k": 5
+}

@@ -470,3 +470,64 @@ async def test_get_symbol_and_get_references_return_definitions_and_usages(
         async with session_factory() as session:
             await session.execute(delete(Repository).where(Repository.id == repo_id))
             await session.commit()
+
+
+async def test_prose_bug_report_lexical_or_and_tsquery_operator_injection(
+    db_engine: AsyncEngine,
+    tmp_path: Path,
+) -> None:
+    session_factory = async_sessionmaker(
+        bind=db_engine,
+        class_=AsyncSession,
+        expire_on_commit=False,
+    )
+    repo_id, snap_1_id, commit_1, _snap_2_id, _commit_2 = await _seed_and_index(
+        session_factory,
+        tmp_path / "repo",
+    )
+    provider = HashEmbeddingProvider()
+    prose_query = (
+        "Customers are prematurely receiving wrong totals when discount percentage "
+        "is applied to an invoice subtotal during nightly reconciliation jobs."
+    )
+
+    try:
+        async with session_factory() as session:
+            lex = await search_code(
+                session,
+                snapshot_id=snap_1_id,
+                commit_sha=commit_1,
+                query=prose_query,
+                mode=RetrievalMode.LEXICAL,
+                top_k=5,
+            )
+            assert len(lex.hits) >= 1
+            assert any("discounts.py" in h.file_path for h in lex.hits)
+            assert all(h.lexical_rank is not None for h in lex.hits)
+
+            hyb = await search_code(
+                session,
+                snapshot_id=snap_1_id,
+                commit_sha=commit_1,
+                query=prose_query,
+                mode=RetrievalMode.HYBRID,
+                embedding_provider=provider,
+                top_k=5,
+            )
+            assert len(hyb.hits) >= 1
+            assert any(h.vector_rank is not None and h.lexical_rank is not None for h in hyb.hits)
+
+            # Raw tsquery operator injection must execute safely without SQL/syntax errors.
+            op_inj = await search_code(
+                session,
+                snapshot_id=snap_1_id,
+                commit_sha=commit_1,
+                query="foo & (bar | !baz):* !!!",
+                mode=RetrievalMode.LEXICAL,
+                top_k=5,
+            )
+            assert op_inj.effective_mode == RetrievalMode.LEXICAL
+    finally:
+        async with session_factory() as session:
+            await session.execute(delete(Repository).where(Repository.id == repo_id))
+            await session.commit()
